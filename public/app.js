@@ -39,7 +39,9 @@ function showHome() {
     location.search = '?sala=' + r;
   };
   $('#create-btn').onclick = go;
-  input.onkeydown = (e) => e.key === 'Enter' && go();
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') go();
+  });
 }
 
 function showJoin() {
@@ -56,7 +58,9 @@ function showJoin() {
     enterRoom();
   };
   $('#join-btn').onclick = go;
-  input.onkeydown = (e) => e.key === 'Enter' && go();
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') go();
+  });
 }
 
 function enterRoom() {
@@ -234,7 +238,8 @@ async function startStream() {
         frameRate: { ideal: q.fps, max: q.fps },
       },
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      systemAudio: 'include',
+      // Som do sistema traria junto as vozes do Discord (eco). Só a guia tem som.
+      systemAudio: 'exclude',
       selfBrowserSurface: 'exclude',
       surfaceSwitching: 'include',
     });
@@ -244,6 +249,16 @@ async function startStream() {
     return;
   }
   localStream.preset = q;
+
+  // Se não for uma guia do Chrome, descarta qualquer som pra não levar o Discord junto.
+  const surface = localStream.getVideoTracks()[0].getSettings().displaySurface;
+  const isTab = surface === 'browser';
+  if (!isTab) {
+    for (const t of localStream.getAudioTracks()) {
+      t.stop();
+      localStream.removeTrack(t);
+    }
+  }
 
   const video = localStream.getVideoTracks()[0];
   video.contentHint = 'motion'; // prioriza movimento (jogo, vídeo)
@@ -255,7 +270,7 @@ async function startStream() {
   localTile.close.title = 'Parar transmissão';
   localTile.close.onclick = () => stopStream();
   const hasAudio = localStream.getAudioTracks().length > 0;
-  localTile.info.dataset.audio = hasAudio ? '' : ' · sem som';
+  localTile.info.dataset.audio = hasAudio ? ' · com som' : isTab ? ' · sem som' : ' · sem som (só guias têm som)';
   $('#grid').prepend(localTile.el);
   updateViewerCount();
   updateEmpty();

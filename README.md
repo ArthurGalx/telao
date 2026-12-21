@@ -11,14 +11,14 @@ O servidor só serve pra conectar as pessoas, então ele é leve e barato.
 1. Abra o site e crie uma sala.
 2. Clique em **Copiar link** e mande no Discord.
 3. Clique em **Transmitir** e escolha o que mostrar:
-   - **Guia do Chrome**: pra vídeo ou site. Marque **"Compartilhar áudio da guia"**.
-   - **Tela inteira**: pra jogo. No Windows, marque **"Compartilhar áudio do sistema"**.
+   - **Guia do Chrome**: pra vídeo ou site. Deixe marcado **"Compartilhar áudio da guia"**.
+   - **Tela inteira** ou **janela**: pra jogo. Vai sem som (veja abaixo).
 4. Quem está na sala começa a assistir sozinho. Mais de uma pessoa pode transmitir ao mesmo tempo.
 
 ### Dicas
 
 - **Jogo aparecendo preto:** coloque o jogo em "tela cheia sem bordas" (borderless).
-- **Eco das vozes do Discord:** compartilhando a tela inteira com áudio do sistema, o som do Discord vai junto. Seus amigos ouvem a própria voz atrasada. Pra vídeo, prefira compartilhar a **guia**, que só pega o som dela.
+- **Som:** só a transmissão de uma **guia** leva som, e só o som daquela guia. Tela inteira e janela vão sem som de propósito: o navegador só consegue pegar o som do computador inteiro, e aí as vozes do Discord iriam junto e todo mundo ouviria eco.
 - **Qualidade:** "Leve" (480p) gasta cerca de 1 Mbps de upload por pessoa assistindo. "Normal" (720p) gasta cerca de 2 Mbps.
 - **Quantas pessoas:** como quem transmite manda o vídeo pra cada amigo separado, funciona bem até umas 4 ou 5 pessoas assistindo.
 - **Celular:** dá pra assistir. Pra transmitir, só no computador (Chrome ou Edge).
