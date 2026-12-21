@@ -269,3 +269,43 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .grid { padding: 10px; }
   .tile, .tile.cam { flex-basis: 100%; max-width: 100%; }
 }
+
+/* ---- Visualização ---- */
+.view-title { margin-top: 22px !important; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { flex: 1; border: 0; border-radius: 0; padding: 6px 8px; font-size: 13px; background: transparent; }
+.seg button.on { background: var(--accent); color: #1a0d09; font-weight: 600; }
+.check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; cursor: pointer; }
+.check input { accent-color: var(--accent); }
+.side-hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+
+.grid.hide-mine .tile.mine { display: none; }
+
+/* Tela grande: uma janela grande à esquerda, as outras pequenas numa coluna à direita. */
+.grid.spotlight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  column-gap: 16px;
+  row-gap: 12px;
+  align-items: start;
+}
+.grid.spotlight .tile { grid-column: 2; max-width: none; width: 100%; cursor: pointer; }
+.grid.spotlight .tile.main {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  max-width: calc((100vh - 120px) * var(--ar));
+  justify-self: center;
+  cursor: default;
+}
+.grid.spotlight .tile:not(.main) .tile-info,
+.grid.spotlight .tile:not(.main) .tile-stats,
+.grid.spotlight .tile:not(.main) .volume { display: none; }
+
+/* Barra de baixo: o nome tem prioridade, o resto encolhe. */
+.tile-name { flex-shrink: 0; max-width: 45%; }
+.tile-info, .tile-stats { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .grid.spotlight { grid-template-columns: 1fr; grid-template-rows: none !important; }
+  .grid.spotlight .tile, .grid.spotlight .tile.main { grid-column: 1; grid-row: auto; }
+}

@@ -9,6 +9,9 @@ const $ = (s) => document.querySelector(s);
 const PRESETS = {
   leve: { w: 854, h: 480, fps: 30, bitrate: 1_200_000 },
   normal: { w: 1280, h: 720, fps: 30, bitrate: 2_500_000 },
+  fluida: { w: 1280, h: 720, fps: 60, bitrate: 4_000_000 },
+  alta: { w: 1920, h: 1080, fps: 30, bitrate: 5_000_000 },
+  maxima: { w: 1920, h: 1080, fps: 60, bitrate: 8_000_000 },
 };
 const CAM_BITRATE = 600_000;
 const FACE_BITRATE = 900_000;
@@ -112,6 +115,8 @@ function enterRoom() {
   const camBtn = $('#cam-btn');
   if (!navigator.mediaDevices?.getUserMedia) camBtn.hidden = true;
   camBtn.onclick = () => (camStream ? stopCam() : startCam());
+
+  setupViewControls();
 
   $('#cam-mode').onchange = (e) => {
     camChoice = e.target.value;
@@ -313,8 +318,10 @@ async function startScreen() {
         frameRate: { ideal: q.fps, max: q.fps },
       },
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      // Som do sistema traria junto as vozes do Discord (eco). Só a guia tem som.
+      // Som do PC inteiro traria junto as vozes do Discord (eco).
+      // Guia: som da guia. Janela: som só daquele programa (o jogo).
       systemAudio: 'exclude',
+      windowAudio: 'window',
       selfBrowserSurface: 'exclude',
       surfaceSwitching: 'include',
     });
@@ -324,14 +331,25 @@ async function startScreen() {
   }
 
   const video = stream.getVideoTracks()[0];
-  const isTab = video.getSettings().displaySurface === 'browser';
-  // Se não for uma guia do Chrome, descarta qualquer som pra não levar o Discord junto.
-  if (!isTab) {
+  const surface = video.getSettings().displaySurface;
+  const isTab = surface === 'browser';
+  // Fica só o som da guia ou do programa ("Application Audio"). Se o Chrome mandou
+  // o som do PC inteiro ("System Audio"), descarta: levaria o Discord junto.
+  const audio = stream.getAudioTracks()[0];
+  const keepAudio = !!audio && (isTab || audio.label === 'Application Audio');
+  if (audio && !keepAudio) {
     for (const t of stream.getAudioTracks()) {
       t.stop();
       stream.removeTrack(t);
     }
   }
+  stream.soundInfo = keepAudio
+    ? ' · com som'
+    : audio
+      ? ' · sem som (o Chrome só ofereceu o som do PC inteiro, que levaria o Discord)'
+      : surface === 'monitor'
+        ? ' · sem som (pra ter som, compartilhe a janela do jogo)'
+        : ' · sem som';
   // Guia (site, YouTube): manter nitidez. Tela/janela (jogo): equilibrar nitidez e fluidez.
   video.contentHint = isTab ? 'detail' : 'motion';
   video.onended = () => stopScreen(); // clicou em "Parar de compartilhar" no Chrome
@@ -864,14 +882,7 @@ function updateViewerCount() {
   if (!tile) return;
   const n = [...sending.values()].filter((pc) => pc.connectionState === 'connected').length;
   const who = n === 0 ? 'ninguém assistindo' : n === 1 ? '1 assistindo' : `${n} assistindo`;
-  let sound = '';
-  if (screenStream && tile === localTiles.get('screen')) {
-    sound = screenStream.getAudioTracks().length
-      ? ' · com som'
-      : screenStream.isTab
-        ? ' · sem som'
-        : ' · sem som (só guias têm som)';
-  }
+  const sound = screenStream && tile === localTiles.get('screen') ? screenStream.soundInfo : '';
   tile.info.textContent = `ao vivo · ${who}${sound}`;
 }
 
@@ -1039,6 +1050,13 @@ function makeTile(name, mine, kind) {
   };
   tile.fs.onclick = fullscreen;
   tile.video.ondblclick = fullscreen;
+  // Na tela grande, clicar numa janela pequena troca qual fica grande.
+  el.addEventListener('click', (e) => {
+    if (!$('#grid').classList.contains('spotlight') || el.classList.contains('main')) return;
+    if (e.target.closest('button, input, .face')) return;
+    pinned = el;
+    updateEmpty();
+  });
   return tile;
 }
 
@@ -1077,8 +1095,50 @@ try {
   });
 } catch {}
 
+// ---------- Visualização ----------
+
+let viewMode = localStorage.getItem('telao-vista') || 'grid'; // 'grid' ou 'spotlight'
+let showMine = localStorage.getItem('telao-minha-previa') !== 'nao';
+let pinned = null; // janela escolhida pra ficar grande
+
+function setupViewControls() {
+  for (const b of document.querySelectorAll('[data-view]')) {
+    b.onclick = () => {
+      viewMode = b.dataset.view;
+      localStorage.setItem('telao-vista', viewMode);
+      updateEmpty();
+    };
+  }
+  const mine = $('#show-mine');
+  mine.checked = showMine;
+  mine.onchange = () => {
+    showMine = mine.checked;
+    localStorage.setItem('telao-minha-previa', showMine ? 'sim' : 'nao');
+    updateEmpty();
+  };
+}
+
+// Arruma as janelas conforme a visualização escolhida.
 function updateEmpty() {
-  $('#empty').hidden = $('#grid').children.length > 0;
+  const grid = $('#grid');
+  for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('on', b.dataset.view === viewMode);
+  grid.classList.toggle('hide-mine', !showMine);
+  const visible = [...grid.children].filter((t) => showMine || !t.classList.contains('mine'));
+  $('#empty').hidden = visible.length > 0;
+
+  let main = null;
+  if (viewMode === 'spotlight' && visible.length > 1) {
+    const isRemote = (t) => !t.classList.contains('mine');
+    main =
+      (visible.includes(pinned) && pinned) ||
+      visible.find((t) => isRemote(t) && !t.classList.contains('cam')) ||
+      visible.find((t) => !t.classList.contains('cam')) ||
+      visible.find(isRemote) ||
+      visible[0];
+  }
+  grid.classList.toggle('spotlight', !!main);
+  grid.style.gridTemplateRows = main ? `repeat(${visible.length - 1}, auto) 1fr` : '';
+  for (const t of grid.children) t.classList.toggle('main', t === main);
 }
 
 function renderPeople() {

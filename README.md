@@ -12,7 +12,8 @@ O servidor só serve pra conectar as pessoas, então ele é leve e barato.
 2. Clique em **Copiar link** e mande no Discord.
 3. Clique em **Transmitir** e escolha o que mostrar:
    - **Guia do Chrome**: pra vídeo ou site. Deixe marcado **"Compartilhar áudio da guia"**.
-   - **Tela inteira** ou **janela**: pra jogo. Vai sem som (veja abaixo).
+   - **Janela**: pra jogo. Marque **"Compartilhar também o áudio do app"** pra ir o som só do jogo.
+   - **Tela inteira**: vai sem som (veja abaixo).
 4. Quem está na sala começa a assistir sozinho. Mais de uma pessoa pode transmitir ao mesmo tempo.
 5. Quer mostrar a cara? Clique em **Ligar câmera** e escolha ao lado onde ela aparece:
    - **Câmera recortada na tela de alguém**: tira o fundo e coloca você em cima da tela de quem está transmitindo, tipo streamer. Várias pessoas podem aparecer na mesma tela. Pra recortar a sua câmera precisa de Chrome ou Edge.
@@ -22,8 +23,9 @@ O servidor só serve pra conectar as pessoas, então ele é leve e barato.
 ### Dicas
 
 - **Jogo aparecendo preto:** coloque o jogo em "tela cheia sem bordas" (borderless).
-- **Som:** só a transmissão de uma **guia** leva som, e só o som daquela guia. Tela inteira e janela vão sem som de propósito: o navegador só consegue pegar o som do computador inteiro, e aí as vozes do Discord iriam junto e todo mundo ouviria eco.
-- **Qualidade:** "Leve" (480p) gasta cerca de 1 Mbps de upload por pessoa assistindo. "Normal" (720p) gasta cerca de 2 Mbps.
+- **Som:** vai só o som da **guia** ou do **programa** compartilhado (o jogo). O som do PC inteiro é sempre bloqueado, porque levaria junto as vozes do Discord e todo mundo ouviria eco. Por isso tela inteira vai sem som. Se o Chrome não conseguir pegar o som só do jogo (Windows antigo ou Chrome desatualizado), a janela também vai sem som e aparece um aviso.
+- **Visualização:** na barra da direita dá pra escolher **Grade** ou **Tela grande** (uma janela grande e as outras pequenas do lado) e esconder a sua própria prévia.
+- **Qualidade:** quanto mais alta, mais upload por pessoa assistindo: Leve (480p) até 1,2 Mbps, Normal (720p) até 2,5 Mbps, Fluida (720p 60fps) até 4 Mbps, Alta (1080p) até 5 Mbps e Máxima (1080p 60fps) até 8 Mbps. A janela de quem transmite mostra o que está saindo de verdade e se está "limitado pelo PC" ou "pela internet": se aparecer isso, baixe um nível.
 - **Quantas pessoas:** como quem transmite manda o vídeo pra cada amigo separado, funciona bem até umas 4 ou 5 pessoas assistindo.
 - **Celular:** dá pra assistir. Pra transmitir, só no computador (Chrome ou Edge).
 

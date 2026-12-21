@@ -43,6 +43,9 @@
         <select id="quality" title="Qualidade da sua transmissão">
           <option value="leve">Leve · 480p</option>
           <option value="normal" selected>Normal · 720p</option>
+          <option value="fluida">Fluida · 720p 60fps</option>
+          <option value="alta">Alta · 1080p</option>
+          <option value="maxima">Máxima · 1080p 60fps</option>
         </select>
         <button id="cam-btn">Ligar câmera</button>
         <select id="cam-mode" title="Onde sua câmera aparece">
@@ -59,7 +62,7 @@
         <p>Clique em <strong>Transmitir tela</strong> e escolha:</p>
         <ul>
           <li><strong>Guia do Chrome</strong> pra mostrar um vídeo ou site, com som (deixe marcado “Compartilhar áudio da guia”).</li>
-          <li><strong>Tela inteira</strong> ou <strong>janela</strong> pra jogos. Vai sem som, pra não levar as vozes do Discord junto.</li>
+          <li><strong>Janela</strong> pra jogos, com o som só do jogo (marque “Compartilhar também o áudio do app”). <strong>Tela inteira</strong> vai sem som, pra não levar as vozes do Discord junto.</li>
         </ul>
         <p>Quer mostrar a cara? <strong>Ligar câmera</strong>: ela pode aparecer num quadrado separado ou recortada, sem o fundo, em cima da tela de quem estiver transmitindo. Dá pra arrastar e mudar o tamanho de cada pessoa.</p>
         <p class="hint">Se o jogo aparecer preto, coloque ele em “tela cheia sem bordas”.</p>
@@ -68,6 +71,14 @@
       <aside class="people">
         <h2>Na sala</h2>
         <ul id="people"></ul>
+
+        <h2 class="view-title">Visualização</h2>
+        <div class="seg">
+          <button data-view="grid">Grade</button>
+          <button data-view="spotlight">Tela grande</button>
+        </div>
+        <label class="check"><input type="checkbox" id="show-mine"> Mostrar minha prévia</label>
+        <p class="side-hint">Na tela grande, clique numa janela pequena pra trocar qual fica grande.</p>
       </aside>
     </div>
   </div>
