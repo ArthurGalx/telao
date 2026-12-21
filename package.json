@@ -1,0 +1,15 @@
+{
+  "name": "telao",
+  "version": "0.1.0",
+  "description": "Site simples para transmitir tela/jogo para os amigos (WebRTC)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

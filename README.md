@@ -1,1 +1,63 @@
-# telao
+# Telão
+
+Site simples pra transmitir jogo, tela ou uma guia do Chrome pros amigos.
+A ideia é usar junto com o Discord: a voz fica no Discord e o vídeo fica aqui.
+
+O vídeo vai direto do PC de quem transmite pro PC de cada amigo (WebRTC).
+O servidor só serve pra conectar as pessoas, então ele é leve e barato.
+
+## Como usar
+
+1. Abra o site e crie uma sala.
+2. Clique em **Copiar link** e mande no Discord.
+3. Clique em **Transmitir** e escolha o que mostrar:
+   - **Guia do Chrome**: pra vídeo ou site. Marque **"Compartilhar áudio da guia"**.
+   - **Tela inteira**: pra jogo. No Windows, marque **"Compartilhar áudio do sistema"**.
+4. Quem está na sala começa a assistir sozinho. Mais de uma pessoa pode transmitir ao mesmo tempo.
+
+### Dicas
+
+- **Jogo aparecendo preto:** coloque o jogo em "tela cheia sem bordas" (borderless).
+- **Eco das vozes do Discord:** compartilhando a tela inteira com áudio do sistema, o som do Discord vai junto. Seus amigos ouvem a própria voz atrasada. Pra vídeo, prefira compartilhar a **guia**, que só pega o som dela.
+- **Qualidade:** "Leve" (480p) gasta cerca de 1 Mbps de upload por pessoa assistindo. "Normal" (720p) gasta cerca de 2 Mbps.
+- **Quantas pessoas:** como quem transmite manda o vídeo pra cada amigo separado, funciona bem até umas 4 ou 5 pessoas assistindo.
+- **Celular:** dá pra assistir. Pra transmitir, só no computador (Chrome ou Edge).
+
+## Rodar no seu PC
+
+Precisa do [Node.js](https://nodejs.org) 18 ou mais novo.
+
+```bash
+npm install
+npm start
+```
+
+Abra http://localhost:3000. Assim só funciona na sua rede. Pros amigos acessarem, coloque o site online (abaixo).
+
+## Colocar online (Render, grátis)
+
+1. Suba esta pasta num repositório no GitHub.
+2. Em https://render.com, crie um **Web Service** a partir do repositório.
+3. Configure:
+   - Build command: `npm install`
+   - Start command: `npm start`
+   - Plano: Free
+4. O Render te dá um link `https://....onrender.com`. Esse é o link do site.
+
+No plano grátis, o site "dorme" depois de um tempo sem uso. A primeira visita depois disso demora uns 30 a 60 segundos pra abrir.
+
+## Amigo que não consegue conectar
+
+Se a janela ficar em "Não conectou", a internet daquele amigo bloqueia conexão direta. Isso é comum em 4G e algumas operadoras.
+A solução é um servidor TURN. Dá pra criar um grátis no [Metered](https://www.metered.ca/stun-turn) e colocar estas variáveis de ambiente no Render:
+
+| Variável    | Exemplo                                                        |
+|-------------|----------------------------------------------------------------|
+| `TURN_URL`  | `turn:global.relay.metered.ca:80,turns:global.relay.metered.ca:443?transport=tcp` |
+| `TURN_USER` | usuário que o site do TURN te der                              |
+| `TURN_PASS` | senha que o site do TURN te der                                |
+
+## Arquivos
+
+- `server.js`: servidor (entrega o site e conecta as pessoas da sala)
+- `public/index.html`, `public/style.css`, `public/app.js`: o site

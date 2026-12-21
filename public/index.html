@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Telão</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='3' y='6' width='26' height='17' rx='3' fill='%23ff6b4a'/><rect x='12' y='25' width='8' height='2' rx='1' fill='%23ff6b4a'/></svg>">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- Tela inicial: criar ou entrar numa sala -->
+  <main id="home" class="card-screen" hidden>
+    <div class="card">
+      <h1 class="logo">Telão</h1>
+      <p class="sub">Transmita seu jogo ou uma aba do Chrome pros amigos. Use junto com o Discord pra voz.</p>
+      <label for="room-input">Nome da sala</label>
+      <input id="room-input" maxlength="40" autocomplete="off" spellcheck="false">
+      <button id="create-btn" class="primary">Criar / entrar na sala</button>
+    </div>
+  </main>
+
+  <!-- Antes de entrar: pedir o nome -->
+  <main id="join" class="card-screen" hidden>
+    <div class="card">
+      <h1 class="logo">Telão</h1>
+      <p class="sub">Sala <strong id="join-room"></strong></p>
+      <label for="name-input">Seu nome</label>
+      <input id="name-input" maxlength="24" autocomplete="nickname">
+      <button id="join-btn" class="primary">Entrar</button>
+    </div>
+  </main>
+
+  <!-- Sala -->
+  <div id="app" hidden>
+    <header class="bar">
+      <div class="bar-left">
+        <span class="logo small">Telão</span>
+        <span class="room-name" id="room-label"></span>
+        <button id="copy-btn" class="ghost">Copiar link</button>
+      </div>
+      <div class="bar-right">
+        <span id="status" class="status"></span>
+        <select id="quality" title="Qualidade da sua transmissão">
+          <option value="leve">Leve · 480p</option>
+          <option value="normal" selected>Normal · 720p</option>
+        </select>
+        <button id="stream-btn" class="primary">Transmitir</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section id="grid" class="grid"></section>
+      <section id="empty" class="empty">
+        <p class="empty-title">Ninguém está transmitindo agora</p>
+        <p>Clique em <strong>Transmitir</strong> e escolha:</p>
+        <ul>
+          <li><strong>Guia do Chrome</strong> pra mostrar um vídeo ou site, com som (marque “Compartilhar áudio da guia”).</li>
+          <li><strong>Tela inteira</strong> pra jogos, com som no Windows (marque “Compartilhar áudio do sistema”).</li>
+        </ul>
+        <p class="hint">Se o jogo aparecer preto, coloque ele em “tela cheia sem bordas”.</p>
+      </section>
+
+      <aside class="people">
+        <h2>Na sala</h2>
+        <ul id="people"></ul>
+      </aside>
+    </div>
+  </div>
+
+  <template id="tile-tpl">
+    <article class="tile">
+      <div class="tile-video">
+        <video playsinline autoplay></video>
+        <button class="unmute" hidden>Clique pra ativar o som</button>
+        <div class="overlay-status"></div>
+      </div>
+      <footer class="tile-bar">
+        <span class="tile-name"></span>
+        <span class="tile-info"></span>
+        <span class="spacer"></span>
+        <input class="volume" type="range" min="0" max="1" step="0.05" value="1" title="Volume">
+        <button class="icon fs" title="Tela cheia">⛶</button>
+        <button class="icon close" title="Fechar">✕</button>
+      </footer>
+    </article>
+  </template>
+
+  <script src="/app.js"></script>
+</body>
+</html>
