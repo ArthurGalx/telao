@@ -36,13 +36,11 @@ Abra http://localhost:3000. Assim só funciona na sua rede. Pros amigos acessare
 
 ## Colocar online (Render, grátis)
 
-1. Suba esta pasta num repositório no GitHub.
-2. Em https://render.com, crie um **Web Service** a partir do repositório.
-3. Configure:
-   - Build command: `npm install`
-   - Start command: `npm start`
-   - Plano: Free
-4. O Render te dá um link `https://....onrender.com`. Esse é o link do site.
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/ArthurGalx/telao)
+
+1. Clique no botão acima e entre no Render com o GitHub.
+2. Clique em **Deploy Blueprint**. As configurações já vêm prontas do arquivo `render.yaml`.
+3. Espere uns 2 minutos. O Render te dá um link `https://....onrender.com`. Esse é o link do site.
 
 No plano grátis, o site "dorme" depois de um tempo sem uso. A primeira visita depois disso demora uns 30 a 60 segundos pra abrir.
 
