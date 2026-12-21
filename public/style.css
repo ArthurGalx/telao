@@ -195,6 +195,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 }
 .tile-name { font-weight: 600; }
 .tile-info { color: var(--muted); font-size: 13px; }
+.tile-stats { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; opacity: .8; }
 .spacer { flex: 1; }
 .volume { width: 90px; padding: 0; accent-color: var(--accent); }
 button.icon { padding: 3px 9px; background: transparent; }

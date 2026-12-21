@@ -4,8 +4,8 @@
 const $ = (s) => document.querySelector(s);
 
 const PRESETS = {
-  leve: { w: 854, h: 480, fps: 30, bitrate: 1_000_000 },
-  normal: { w: 1280, h: 720, fps: 30, bitrate: 2_000_000 },
+  leve: { w: 854, h: 480, fps: 30, bitrate: 1_200_000 },
+  normal: { w: 1280, h: 720, fps: 30, bitrate: 2_500_000 },
 };
 
 const cleanRoom = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
@@ -249,10 +249,12 @@ async function startStream() {
     return;
   }
   localStream.preset = q;
+  localStream.isTab = false;
 
   // Se não for uma guia do Chrome, descarta qualquer som pra não levar o Discord junto.
   const surface = localStream.getVideoTracks()[0].getSettings().displaySurface;
   const isTab = surface === 'browser';
+  localStream.isTab = isTab;
   if (!isTab) {
     for (const t of localStream.getAudioTracks()) {
       t.stop();
@@ -261,7 +263,8 @@ async function startStream() {
   }
 
   const video = localStream.getVideoTracks()[0];
-  video.contentHint = 'motion'; // prioriza movimento (jogo, vídeo)
+  // Guia (site, YouTube): manter nitidez. Tela/janela (jogo): equilibrar nitidez e fluidez.
+  video.contentHint = isTab ? 'detail' : 'motion';
   video.onended = () => stopStream(); // clicou em "Parar de compartilhar" no Chrome
 
   localTile = makeTile('Você', true);
@@ -329,7 +332,7 @@ async function applyBitrate(pc) {
       const p = sender.getParameters();
       if (!p.encodings?.length) p.encodings = [{}];
       p.encodings[0].maxBitrate = max;
-      p.degradationPreference = 'maintain-framerate';
+      p.degradationPreference = localStream?.isTab ? 'maintain-resolution' : 'balanced';
       await sender.setParameters(p);
     } catch (err) {
       console.warn('bitrate', err);
@@ -443,6 +446,7 @@ function makeTile(name, mine) {
     status: el.querySelector('.overlay-status'),
     name: el.querySelector('.tile-name'),
     info: el.querySelector('.tile-info'),
+    stats: el.querySelector('.tile-stats'),
     unmute: el.querySelector('.unmute'),
     volume: el.querySelector('.volume'),
     fs: el.querySelector('.fs'),
@@ -508,6 +512,36 @@ function badge() {
   b.textContent = 'AO VIVO';
   return b;
 }
+
+// ---------- Qualidade real (pra saber o que está acontecendo) ----------
+
+const LIMIT = { cpu: 'limitado pelo PC', bandwidth: 'limitado pela internet' };
+
+async function videoStats(pc, type) {
+  const report = await pc.getStats();
+  for (const r of report.values()) {
+    if (r.type === type && r.kind === 'video' && r.frameWidth) return r;
+  }
+  return null;
+}
+
+async function updateStats() {
+  if (localTile) {
+    const pc = [...sending.values()].find((p) => p.connectionState === 'connected');
+    const r = pc && (await videoStats(pc, 'outbound-rtp').catch(() => null));
+    let text = '';
+    if (r) {
+      text = `enviando ${r.frameWidth}×${r.frameHeight} · ${Math.round(r.framesPerSecond || 0)} fps`;
+      if (LIMIT[r.qualityLimitationReason]) text += ` · ${LIMIT[r.qualityLimitationReason]}`;
+    }
+    if (localTile) localTile.stats.textContent = text;
+  }
+  for (const { pc, tile } of receiving.values()) {
+    const r = pc?.connectionState === 'connected' && (await videoStats(pc, 'inbound-rtp').catch(() => null));
+    tile.stats.textContent = r ? `${r.frameWidth}×${r.frameHeight} · ${Math.round(r.framesPerSecond || 0)} fps` : '';
+  }
+}
+setInterval(() => updateStats().catch(() => {}), 2000);
 
 // ---------- Início ----------
 
