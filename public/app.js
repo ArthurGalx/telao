@@ -650,6 +650,7 @@ function createFaceOverlay(owner, stream, layer) {
   handle.title = 'Arraste pra mudar o tamanho';
   const video = document.createElement('video');
   video.className = 'face-src';
+  video.disablePictureInPicture = true;
   video.muted = true;
   video.playsInline = true;
   video.autoplay = true;
@@ -1002,9 +1003,13 @@ function makeTile(name, mine, kind) {
     unmute: el.querySelector('.unmute'),
     volume: el.querySelector('.volume'),
     fs: el.querySelector('.fs'),
+    pip: el.querySelector('.pip'),
     close: el.querySelector('.close'),
   };
   el.classList.toggle('mine', mine);
+  // Minha própria prévia nunca vai pra janela flutuante: lá é pra ver os amigos.
+  tile.video.disablePictureInPicture = mine;
+  tile.pip.onclick = () => togglePip(tile.video);
   el.classList.toggle('cam', kind === 'cam');
   tile.name.textContent = name;
 
@@ -1036,6 +1041,41 @@ function makeTile(name, mine, kind) {
   tile.video.ondblclick = fullscreen;
   return tile;
 }
+
+// ---------- Janela flutuante (picture-in-picture) ----------
+
+let pipChoice = null; // último vídeo que a pessoa escolheu pôr na janela flutuante
+
+async function togglePip(video) {
+  try {
+    if (document.pictureInPictureElement === video) {
+      pipChoice = null;
+      await document.exitPictureInPicture();
+    } else {
+      pipChoice = video;
+      await video.requestPictureInPicture();
+    }
+  } catch (err) {
+    alert('Não deu pra abrir a janela flutuante: ' + err.message);
+  }
+}
+
+// Qual vídeo vai pra janela flutuante quando o Chrome abre ela sozinho:
+// o último escolhido; se não, a tela de um amigo; se não, a câmera de um amigo.
+function pipTarget() {
+  const ok = (v) => v && v.isConnected && v.srcObject && v.videoWidth > 0;
+  if (ok(pipChoice)) return pipChoice;
+  const screens = [...document.querySelectorAll('.tile:not(.mine):not(.cam) video')];
+  const cams = [...document.querySelectorAll('.tile.cam:not(.mine) video')];
+  return [...screens, ...cams].find(ok) || null;
+}
+
+try {
+  navigator.mediaSession?.setActionHandler('enterpictureinpicture', async () => {
+    const v = pipTarget();
+    if (v) await v.requestPictureInPicture();
+  });
+} catch {}
 
 function updateEmpty() {
   $('#empty').hidden = $('#grid').children.length > 0;

@@ -261,7 +261,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .volume { width: 90px; padding: 0; accent-color: var(--accent); }
 button.icon { padding: 3px 9px; background: transparent; }
 button.on { border-color: var(--accent); color: var(--accent); }
-.tile.mine .volume { display: none; }
+.tile.mine .volume, .tile.mine .pip { display: none; }
 
 @media (max-width: 760px) {
   .layout { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
