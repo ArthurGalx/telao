@@ -7,12 +7,13 @@
 const $ = (s) => document.querySelector(s);
 
 const PRESETS = {
-  leve: { w: 854, h: 480, fps: 30, bitrate: 1_200_000 },
-  normal: { w: 1280, h: 720, fps: 30, bitrate: 2_500_000 },
-  fluida: { w: 1280, h: 720, fps: 60, bitrate: 4_000_000 },
-  alta: { w: 1920, h: 1080, fps: 30, bitrate: 5_000_000 },
-  maxima: { w: 1920, h: 1080, fps: 60, bitrate: 8_000_000 },
+  leve: { w: 854, h: 480, fps: 30, bitrate: 1_200_000, label: '480p · 30 fps', desc: 'PC ou internet mais fracos' },
+  normal: { w: 1280, h: 720, fps: 30, bitrate: 2_500_000, label: '720p · 30 fps', desc: 'Bom pra quase tudo' },
+  fluida: { w: 1280, h: 720, fps: 60, bitrate: 4_000_000, label: '720p · 60 fps', desc: 'Jogos rápidos' },
+  alta: { w: 1920, h: 1080, fps: 30, bitrate: 5_000_000, label: '1080p · 30 fps', desc: 'Vídeos e filmes bem nítidos' },
+  maxima: { w: 1920, h: 1080, fps: 60, bitrate: 8_000_000, label: '1080p · 60 fps', desc: 'Precisa de PC e internet bons' },
 };
+let quality = PRESETS[localStorage.getItem('telao-qualidade')] ? localStorage.getItem('telao-qualidade') : 'normal';
 const CAM_BITRATE = 600_000;
 const FACE_BITRATE = 900_000;
 
@@ -53,6 +54,35 @@ const closedByMe = new Set(); // transmissões que eu fechei (não reabrir sozin
 const localTiles = new Map(); // tipo -> janela com a prévia do que eu mando
 const faceStreams = new Map(); // id -> vídeo da câmera recortada daquela pessoa
 const faceOverlays = new Map(); // id -> pessoa recortada desenhada em cima de uma tela
+let camBusy = false; // carregando o recorte do fundo
+
+// ---------- Ícones ----------
+
+const ICONS = {
+  screen: '<rect x="3" y="4" width="18" height="12.5" rx="2.2"/><path d="M8.5 20h7M12 16.5V20M12 13V7.5M9.5 10 12 7.5l2.5 2.5"/>',
+  cam: '<rect x="2.8" y="6" width="13" height="12" rx="2.6"/><path d="m15.8 10.4 5.4-3.1v9.4l-5.4-3.1"/>',
+  'cam-off': '<path d="M9.5 6h3.7a2.6 2.6 0 0 1 2.6 2.6v3.2m0 0 5.4-3.1v7.3M15.8 15.4a2.6 2.6 0 0 1-2.6 2.6H5.4a2.6 2.6 0 0 1-2.6-2.6V8.6A2.6 2.6 0 0 1 5 6.1M3 3l18 18"/>',
+  chevron: '<path d="m6.5 14.5 5.5-5.5 5.5 5.5"/>',
+  layout: '<rect x="3" y="4.5" width="18" height="15" rx="2.2"/><path d="M14.5 4.5v15M14.5 9.5H21M14.5 14.5H21"/>',
+  leave: '<path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14M9.5 8 5.5 12l4 4M5.5 12H15"/>',
+  people: '<circle cx="9" cy="8.5" r="3.4"/><path d="M2.8 19.5a6.2 6.2 0 0 1 12.4 0M15.5 5.2a3.4 3.4 0 0 1 0 6.6M17.6 14a6.2 6.2 0 0 1 3.6 5.5"/>',
+  copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.2"/><path d="M15.5 8.5V6.2A2.2 2.2 0 0 0 13.3 4H6.2A2.2 2.2 0 0 0 4 6.2v7.1a2.2 2.2 0 0 0 2.2 2.2h2.3"/>',
+  link: '<path d="M10.2 13.8a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-.9.9M13.8 10.2a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l.9-.9"/>',
+  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  pin: '<path d="M9 3.8h6M10 3.8l-.6 5.6-3 3.1v1.3h11.2v-1.3l-3-3.1-.6-5.6M12 13.8V20"/>',
+  pip: '<rect x="3" y="5" width="18" height="14" rx="2.2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1.2"/>',
+  fullscreen: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>',
+  volume: '<path d="M4 9.5v5h3.6L12.5 18V6L7.6 9.5H4z"/><path d="M16 9a4.2 4.2 0 0 1 0 6M18.6 6.4a7.8 7.8 0 0 1 0 11.2"/>',
+};
+
+function setIcon(el, name) {
+  el.querySelector(':scope > svg.i')?.remove();
+  el.insertAdjacentHTML('afterbegin', `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`);
+  el.dataset.icon = name;
+}
+function injectIcons(root) {
+  for (const el of root.querySelectorAll('[data-icon]')) setIcon(el, el.dataset.icon);
+}
 
 // ---------- Telas ----------
 
@@ -95,48 +125,168 @@ function enterRoom() {
   $('#room-label').textContent = room;
   document.title = `Telão · ${room}`;
 
-  $('#copy-btn').onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(location.href);
-      flash($('#copy-btn'), 'Copiado!');
-    } catch {
-      prompt('Copie o link:', location.href);
-    }
-  };
+  $('#copy-btn').onclick = copyLink;
+  $('#invite-btn').onclick = copyLink;
+  $('#leave-btn').onclick = () => (location.href = '/');
 
   const streamBtn = $('#stream-btn');
-  if (!navigator.mediaDevices?.getDisplayMedia) {
+  const canShare = !!navigator.mediaDevices?.getDisplayMedia;
+  if (!canShare) {
     streamBtn.disabled = true;
-    streamBtn.textContent = 'Transmitir só no PC';
-    $('#quality').hidden = true;
+    streamBtn.title = 'Compartilhar a tela só funciona no computador';
+    $('[data-menu="share-menu"]').disabled = true;
+    $('[data-action="share"]').hidden = true;
   }
   streamBtn.onclick = () => (screenStream ? stopScreen() : startScreen());
+  $('[data-action="share"]').onclick = () => !screenStream && startScreen();
 
   const camBtn = $('#cam-btn');
-  if (!navigator.mediaDevices?.getUserMedia) camBtn.hidden = true;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    camBtn.closest('.split').hidden = true;
+    $('[data-action="cam"]').hidden = true;
+  }
   camBtn.onclick = () => (camStream ? stopCam() : startCam());
+  $('[data-action="cam"]').onclick = () => !camStream && startCam();
 
-  setupViewControls();
-
-  $('#cam-mode').onchange = (e) => {
-    camChoice = e.target.value;
-    localStorage.setItem('telao-cam-modo', camChoice === 'separate' ? 'separate' : 'overlay');
-    refreshOutputs();
+  const peopleBtn = $('#people-btn');
+  const panel = $('#people-panel');
+  const togglePanel = (open) => {
+    panel.hidden = !open;
+    peopleBtn.classList.toggle('active', open);
   };
+  peopleBtn.onclick = () => togglePanel(panel.hidden);
+  $('#people-close').onclick = () => togglePanel(false);
 
+  setupMenus();
+  setupLayoutControls();
+  renderQualityOptions();
+  updateButtons();
+  renderPeople();
   connect();
 }
 
-function flash(el, text) {
-  const old = el.textContent;
-  el.textContent = text;
-  setTimeout(() => (el.textContent = old), 1500);
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    toast('Link da sala copiado. É só mandar no Discord.');
+  } catch {
+    prompt('Copie o link:', location.href);
+  }
 }
 
-function setStatus(text, bad = false) {
-  const el = $('#status');
+let toastTimer = null;
+function toast(text, { bad = false, ms = 2600 } = {}) {
+  const el = $('#toast');
+  clearTimeout(toastTimer);
+  if (!text) {
+    el.hidden = true;
+    return;
+  }
   el.textContent = text;
   el.classList.toggle('bad', bad);
+  el.hidden = false;
+  if (ms) toastTimer = setTimeout(() => (el.hidden = true), ms);
+}
+
+// Aviso que fica até mudar (conexão).
+function setStatus(text, bad = false) {
+  toast(text, { bad, ms: 0 });
+}
+
+// Botões da barra conforme o que está ligado.
+function updateButtons() {
+  const cam = $('#cam-btn');
+  cam.classList.toggle('on', !!camStream);
+  cam.classList.toggle('busy', camBusy);
+  cam.disabled = camBusy;
+  setIcon(cam, camStream ? 'cam' : 'cam-off');
+  cam.title = camBusy ? 'Preparando o recorte…' : camStream ? 'Desligar câmera' : 'Ligar câmera';
+  const s = $('#stream-btn');
+  s.classList.toggle('on', !!screenStream);
+  if (!s.disabled) s.title = screenStream ? 'Parar de compartilhar' : 'Compartilhar tela';
+}
+
+// ---------- Menus da barra ----------
+
+let openMenu = null;
+
+function setupMenus() {
+  for (const b of document.querySelectorAll('[data-menu]')) {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      toggleMenu(b.dataset.menu, b);
+    };
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (openMenu && !e.target.closest('.menu, [data-menu]')) closeMenu();
+  });
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && closeMenu());
+  window.addEventListener('resize', closeMenu);
+}
+
+function toggleMenu(id, btn) {
+  const same = openMenu?.id === id;
+  closeMenu();
+  if (same) return;
+  const menu = $('#' + id);
+  menu.hidden = false;
+  btn.classList.add('active');
+  const r = (btn.closest('.split') || btn).getBoundingClientRect();
+  const w = menu.offsetWidth;
+  menu.style.left = clamp(r.left + r.width / 2 - w / 2, 12, innerWidth - w - 12) + 'px';
+  openMenu = { id, menu, btn };
+}
+
+function closeMenu() {
+  if (!openMenu) return;
+  openMenu.menu.hidden = true;
+  openMenu.btn.classList.remove('active');
+  openMenu = null;
+}
+
+// Uma linha de opção com bolinha (tipo rádio).
+function optionRow(title, sub, on, onPick) {
+  const b = document.createElement('button');
+  b.className = 'opt' + (on ? ' on' : '');
+  b.innerHTML = '<span class="dot"></span><span class="txt"><span></span><small></small></span>';
+  b.querySelector('.txt span').textContent = title;
+  b.querySelector('small').textContent = sub;
+  b.onclick = onPick;
+  return b;
+}
+
+function renderQualityOptions() {
+  const box = $('#quality-options');
+  box.textContent = '';
+  for (const [key, q] of Object.entries(PRESETS)) {
+    box.append(
+      optionRow(q.label, q.desc, key === quality, () => {
+        setQuality(key);
+        closeMenu();
+      }),
+    );
+  }
+}
+
+// Troca a qualidade, inclusive no meio da transmissão.
+async function setQuality(key) {
+  quality = key;
+  localStorage.setItem('telao-qualidade', key);
+  renderQualityOptions();
+  if (!screenStream) return;
+  const q = PRESETS[key];
+  try {
+    await screenStream.getVideoTracks()[0].applyConstraints({
+      width: { max: q.w },
+      height: { max: q.h },
+      frameRate: { ideal: q.fps, max: q.fps },
+    });
+  } catch (err) {
+    console.warn('qualidade', err);
+  }
+  screenStream.preset = q;
+  for (const pc of sending.values()) await applyBitrate(pc);
+  toast(`Qualidade: ${q.label}`);
 }
 
 // ---------- Conexão com o servidor ----------
@@ -308,7 +458,7 @@ async function handleSignal(from, d) {
 // ---------- Tela e câmera ----------
 
 async function startScreen() {
-  const q = PRESETS[$('#quality').value] || PRESETS.normal;
+  const q = PRESETS[quality] || PRESETS.normal;
   let stream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
@@ -326,7 +476,7 @@ async function startScreen() {
       surfaceSwitching: 'include',
     });
   } catch (err) {
-    if (err.name !== 'NotAllowedError') alert('Não deu pra começar a transmissão: ' + err.message);
+    if (err.name !== 'NotAllowedError') toast('Não deu pra começar a transmissão: ' + err.message, { bad: true, ms: 6000 });
     return;
   }
 
@@ -357,9 +507,8 @@ async function startScreen() {
   stream.preset = q;
   stream.isTab = isTab;
   screenStream = stream;
-  $('#stream-btn').textContent = 'Parar tela';
-  $('#stream-btn').classList.add('stop');
-  $('#quality').disabled = true;
+  updateButtons();
+  if (audio && !keepAudio) toast('Indo sem som: o Chrome só ofereceu o som do PC inteiro, que levaria o Discord junto.', { ms: 6000 });
   renderCamOptions();
   await refreshOutputs();
 }
@@ -368,9 +517,7 @@ function stopScreen() {
   if (!screenStream) return;
   for (const t of screenStream.getTracks()) t.stop();
   screenStream = null;
-  $('#stream-btn').textContent = 'Transmitir tela';
-  $('#stream-btn').classList.remove('stop');
-  $('#quality').disabled = false;
+  updateButtons();
   renderCamOptions();
   refreshOutputs();
 }
@@ -383,15 +530,14 @@ async function startCam() {
     });
   } catch (err) {
     camStream = null;
-    if (err.name === 'NotAllowedError') alert('O navegador não deixou usar a câmera. Libere no cadeado ao lado do endereço do site.');
-    else alert('Não deu pra ligar a câmera: ' + err.message);
+    if (err.name === 'NotAllowedError') toast('O navegador não deixou usar a câmera. Libere no cadeado ao lado do endereço do site.', { bad: true, ms: 6000 });
+    else toast('Não deu pra ligar a câmera: ' + err.message, { bad: true, ms: 6000 });
     return;
   }
   const t = camStream.getVideoTracks()[0];
   t.contentHint = 'motion';
   t.onended = () => stopCam();
-  $('#cam-btn').textContent = 'Desligar câmera';
-  $('#cam-btn').classList.add('on');
+  updateButtons();
   renderCamOptions(true);
   await refreshOutputs();
 }
@@ -400,23 +546,19 @@ function stopCam() {
   if (!camStream) return;
   for (const t of camStream.getTracks()) t.stop();
   camStream = null;
-  $('#cam-btn').textContent = 'Ligar câmera';
-  $('#cam-btn').classList.remove('on');
+  updateButtons();
   refreshOutputs();
 }
 
 // Opções de onde mostrar minha câmera: quadrado separado ou recortada na tela de alguém.
 function renderCamOptions(pickDefault = false) {
-  const sel = $('#cam-mode');
-  const options = [['separate', 'Câmera em quadrado separado']];
+  const options = [['separate', 'Quadrado separado', 'Sua câmera numa janela só dela']];
   if (CAN_CUTOUT && myId) {
-    if (screenStream) options.push(['on:' + myId, 'Câmera recortada na minha tela']);
+    if (screenStream) options.push(['on:' + myId, 'Recortada na minha tela', 'Sem o fundo, em cima do que você transmite']);
     for (const p of peers.values()) {
-      if (p.screen) options.push(['on:' + p.id, `Câmera recortada na tela de ${p.name}`]);
+      if (p.screen) options.push(['on:' + p.id, `Recortada na tela de ${p.name}`, 'Sem o fundo, em cima dessa tela']);
     }
   }
-  sel.textContent = '';
-  for (const [value, label] of options) sel.append(new Option(label, value));
 
   const values = options.map((o) => o[0]);
   let choice = camChoice;
@@ -426,7 +568,29 @@ function renderCamOptions(pickDefault = false) {
       choice = values.includes('on:' + myId) ? 'on:' + myId : values.find((v) => v.startsWith('on:')) || 'separate';
     }
   }
-  sel.value = choice;
+
+  const box = $('#cam-options');
+  box.textContent = '';
+  for (const [value, title, sub] of options) {
+    box.append(
+      optionRow(title, sub, value === choice, () => {
+        camChoice = value;
+        localStorage.setItem('telao-cam-modo', value === 'separate' ? 'separate' : 'overlay');
+        renderCamOptions();
+        refreshOutputs();
+        closeMenu();
+      }),
+    );
+  }
+  if (options.length === 1) {
+    const note = document.createElement('p');
+    note.className = 'menu-note';
+    note.textContent = CAN_CUTOUT
+      ? 'Quando alguém compartilhar a tela, dá pra aparecer recortado em cima dela.'
+      : 'Recortar o fundo só funciona no Chrome ou no Edge.';
+    box.append(note);
+  }
+
   if (choice !== camChoice) {
     camChoice = choice;
     refreshOutputs();
@@ -448,19 +612,18 @@ async function doRefresh() {
     facePack = null;
   }
   if (target && !facePack) {
-    const btn = $('#cam-btn');
-    btn.textContent = 'Carregando recorte…';
-    btn.disabled = true;
+    camBusy = true;
+    updateButtons();
     try {
       facePack = await startFacePack(camStream);
     } catch (err) {
       console.error(err);
-      alert('Não deu pra recortar o fundo da câmera. Ela vai aparecer num quadrado separado.\n\n' + err.message);
+      toast('Não deu pra recortar o fundo. Sua câmera vai num quadrado separado.', { bad: true, ms: 6000 });
       camChoice = 'separate';
-      $('#cam-mode').value = 'separate';
+      renderCamOptions();
     } finally {
-      btn.disabled = false;
-      btn.textContent = camStream ? 'Desligar câmera' : 'Ligar câmera';
+      camBusy = false;
+      updateButtons();
     }
   }
 
@@ -861,7 +1024,7 @@ function renderLocalTiles() {
     if (!tile) {
       tile = makeTile(kind === 'cam' ? 'Você · câmera' : 'Você', true, kind);
       tile.video.muted = true;
-      tile.close.title = kind === 'cam' ? 'Desligar câmera' : 'Parar tela';
+      tile.close.title = kind === 'cam' ? 'Desligar câmera' : 'Parar de compartilhar';
       tile.close.onclick = kind === 'cam' ? stopCam : stopScreen;
       localTiles.set(kind, tile);
     }
@@ -872,7 +1035,7 @@ function renderLocalTiles() {
   const screen = localTiles.get('screen');
   if (cam) grid.prepend(cam.el);
   if (screen) grid.prepend(screen.el);
-  updateEmpty();
+  layout();
   updateViewerCount();
 }
 
@@ -916,7 +1079,7 @@ function ensureRemoteTile(id, entry, kind) {
   if (kind === 'cam' && screenTile) screenTile.el.after(tile.el);
   else $('#grid').append(tile.el);
   entry.tiles.set(kind, tile);
-  updateEmpty();
+  layout();
   return tile;
 }
 
@@ -929,7 +1092,7 @@ function stopWatching(id) {
     receiving.delete(id);
   }
   renderFaces();
-  updateEmpty();
+  layout();
 }
 
 async function receiveOffer(from, sdp, streams) {
@@ -952,7 +1115,7 @@ async function receiveOffer(from, sdp, streams) {
   }
   for (const kind of kinds) if (kind !== 'face') ensureRemoteTile(from, entry, kind);
   if (!kinds.has('face')) faceStreams.delete(from);
-  updateEmpty();
+  layout();
 
   const pc = new RTCPeerConnection({ iceServers });
   entry.pc = pc;
@@ -1015,6 +1178,7 @@ function makeTile(name, mine, kind) {
     volume: el.querySelector('.volume'),
     fs: el.querySelector('.fs'),
     pip: el.querySelector('.pip'),
+    pin: el.querySelector('.pin'),
     close: el.querySelector('.close'),
   };
   el.classList.toggle('mine', mine);
@@ -1027,7 +1191,11 @@ function makeTile(name, mine, kind) {
   // A janela pega o formato do vídeo (sem faixas pretas).
   const fit = () => {
     const { videoWidth: w, videoHeight: h } = tile.video;
-    if (w && h) el.style.setProperty('--ar', (w / h).toFixed(4));
+    if (!w || !h) return;
+    const ar = (w / h).toFixed(4);
+    if (el.style.getPropertyValue('--ar') === ar) return;
+    el.style.setProperty('--ar', ar);
+    layout();
   };
   tile.video.addEventListener('loadedmetadata', fit);
   tile.video.addEventListener('resize', fit);
@@ -1050,12 +1218,17 @@ function makeTile(name, mine, kind) {
   };
   tile.fs.onclick = fullscreen;
   tile.video.ondblclick = fullscreen;
-  // Na tela grande, clicar numa janela pequena troca qual fica grande.
+  // Fixar: essa janela fica grande, com as outras do lado.
+  tile.pin.onclick = () => {
+    pinned = pinned === el ? null : el;
+    layout();
+  };
+  // Na apresentação, clicar numa janela pequena leva ela pra tela grande.
   el.addEventListener('click', (e) => {
-    if (!$('#grid').classList.contains('spotlight') || el.classList.contains('main')) return;
+    if (!el.classList.contains('strip')) return;
     if (e.target.closest('button, input, .face')) return;
     pinned = el;
-    updateEmpty();
+    layout();
   });
   return tile;
 }
@@ -1074,7 +1247,7 @@ async function togglePip(video) {
       await video.requestPictureInPicture();
     }
   } catch (err) {
-    alert('Não deu pra abrir a janela flutuante: ' + err.message);
+    toast('Não deu pra abrir a janela flutuante: ' + err.message, { bad: true, ms: 5000 });
   }
 }
 
@@ -1095,18 +1268,24 @@ try {
   });
 } catch {}
 
-// ---------- Visualização ----------
+// ---------- Layout das janelas ----------
+// Mosaico: todo mundo do mesmo tamanho. Apresentação: uma janela grande e o resto
+// numa faixa do lado. Automático: apresentação quando alguém compartilha a tela.
+// Fixar (o alfinete) sempre manda aquela janela pra tela grande.
 
-let viewMode = localStorage.getItem('telao-vista') || 'grid'; // 'grid' ou 'spotlight'
+let layoutMode = ['auto', 'grid', 'presentation'].includes(localStorage.getItem('telao-layout'))
+  ? localStorage.getItem('telao-layout')
+  : 'auto';
 let showMine = localStorage.getItem('telao-minha-previa') !== 'nao';
-let pinned = null; // janela escolhida pra ficar grande
+let pinned = null; // janela fixada na tela grande
 
-function setupViewControls() {
-  for (const b of document.querySelectorAll('[data-view]')) {
+function setupLayoutControls() {
+  for (const b of document.querySelectorAll('.layout-opt')) {
     b.onclick = () => {
-      viewMode = b.dataset.view;
-      localStorage.setItem('telao-vista', viewMode);
-      updateEmpty();
+      layoutMode = b.dataset.layout;
+      localStorage.setItem('telao-layout', layoutMode);
+      pinned = null;
+      layout();
     };
   }
   const mine = $('#show-mine');
@@ -1114,67 +1293,199 @@ function setupViewControls() {
   mine.onchange = () => {
     showMine = mine.checked;
     localStorage.setItem('telao-minha-previa', showMine ? 'sim' : 'nao');
-    updateEmpty();
+    layout();
   };
+  new ResizeObserver(() => layout()).observe($('#stage'));
 }
 
-// Arruma as janelas conforme a visualização escolhida.
-function updateEmpty() {
-  const grid = $('#grid');
-  for (const b of document.querySelectorAll('[data-view]')) b.classList.toggle('on', b.dataset.view === viewMode);
-  grid.classList.toggle('hide-mine', !showMine);
-  const visible = [...grid.children].filter((t) => showMine || !t.classList.contains('mine'));
-  $('#empty').hidden = visible.length > 0;
+const PAD = 12;
+const GAP = 10;
+const arOf = (t) => parseFloat(t.style.getPropertyValue('--ar')) || 16 / 9;
+const isScreen = (t) => !t.classList.contains('cam');
+const isRemote = (t) => !t.classList.contains('mine');
 
-  let main = null;
-  if (viewMode === 'spotlight' && visible.length > 1) {
-    const isRemote = (t) => !t.classList.contains('mine');
-    main =
-      (visible.includes(pinned) && pinned) ||
-      visible.find((t) => isRemote(t) && !t.classList.contains('cam')) ||
-      visible.find((t) => !t.classList.contains('cam')) ||
-      visible.find(isRemote) ||
-      visible[0];
+// Maior retângulo com essa proporção dentro da caixa, centralizado.
+function fitBox(ar, x, y, w, h) {
+  let fw = w;
+  let fh = w / ar;
+  if (fh > h) {
+    fh = h;
+    fw = h * ar;
   }
-  grid.classList.toggle('spotlight', !!main);
-  grid.style.gridTemplateRows = main ? `repeat(${visible.length - 1}, auto) 1fr` : '';
-  for (const t of grid.children) t.classList.toggle('main', t === main);
+  return { x: x + (w - fw) / 2, y: y + (h - fh) / 2, w: fw, h: fh };
 }
+
+// Mosaico: acha o número de colunas que deixa as janelas maiores.
+function gridRects(tiles, x, y, w, h) {
+  const n = tiles.length;
+  const rects = new Map();
+  if (n === 1) {
+    rects.set(tiles[0], fitBox(arOf(tiles[0]), x, y, w, h));
+    return rects;
+  }
+  const AR = 16 / 9;
+  let best = null;
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const cw = (w - GAP * (cols - 1)) / cols;
+    const ch = (h - GAP * (rows - 1)) / rows;
+    const tw = Math.min(cw, ch * AR);
+    if (!best || tw > best.tw) best = { cols, rows, tw, th: tw / AR };
+  }
+  const { cols, rows, tw, th } = best;
+  const top = y + (h - (rows * th + (rows - 1) * GAP)) / 2;
+  tiles.forEach((t, i) => {
+    const row = Math.floor(i / cols);
+    const inRow = row === rows - 1 ? n - row * cols : cols;
+    const left = x + (w - (inRow * tw + (inRow - 1) * GAP)) / 2;
+    rects.set(t, { x: left + (i % cols) * (tw + GAP), y: top + row * (th + GAP), w: tw, h: th });
+  });
+  return rects;
+}
+
+// Apresentação: a principal grande e as outras numa faixa (do lado ou embaixo, no celular).
+function presentationRects(main, others, x, y, w, h) {
+  const rects = new Map();
+  const AR = 16 / 9;
+  const n = others.length;
+  if (w >= 720) {
+    const sw = clamp(w * 0.2, 180, 300);
+    rects.set(main, fitBox(arOf(main), x, y, w - sw - GAP, h));
+    let th = sw / AR;
+    if (n * th + (n - 1) * GAP > h) th = (h - (n - 1) * GAP) / n;
+    const tw = th * AR;
+    const sx = x + w - sw + (sw - tw) / 2;
+    const sy = y + (h - (n * th + (n - 1) * GAP)) / 2;
+    others.forEach((t, i) => rects.set(t, { x: sx, y: sy + i * (th + GAP), w: tw, h: th, strip: true }));
+  } else {
+    // Tela estreita (celular): a principal em cima e as outras em mosaico no espaço que sobra.
+    const m = fitBox(arOf(main), x, y, w, h * 0.6);
+    m.y = y;
+    rects.set(main, m);
+    const top = y + m.h + GAP;
+    for (const [t, r] of gridRects(others, x, top, w, y + h - top)) rects.set(t, { ...r, y: Math.max(r.y, top), strip: true });
+  }
+  return rects;
+}
+
+function chooseMain(visible) {
+  if (visible.length < 2) return null;
+  if (pinned && visible.includes(pinned)) return pinned;
+  if (layoutMode === 'grid') return null;
+  const screen = visible.find((t) => isRemote(t) && isScreen(t)) || visible.find(isScreen);
+  if (layoutMode === 'auto') return screen || null;
+  return screen || visible.find(isRemote) || visible[0];
+}
+
+function layout() {
+  for (const b of document.querySelectorAll('.layout-opt')) b.classList.toggle('on', b.dataset.layout === layoutMode);
+  const stage = $('#stage');
+  const tiles = [...$('#grid').children];
+  if (pinned && !pinned.isConnected) pinned = null;
+  const visible = tiles.filter((t) => showMine || !t.classList.contains('mine'));
+  $('#empty').hidden = visible.length > 0;
+  if (!visible.length) renderEmptyWatch();
+
+  const main = chooseMain(visible);
+  const x = PAD;
+  const y = PAD;
+  const w = Math.max(0, stage.clientWidth - 2 * PAD);
+  const h = Math.max(0, stage.clientHeight - 2 * PAD);
+  const rects = !visible.length
+    ? new Map()
+    : main
+      ? presentationRects(main, visible.filter((t) => t !== main), x, y, w, h)
+      : gridRects(visible, x, y, w, h);
+
+  for (const t of tiles) {
+    const r = rects.get(t);
+    t.classList.toggle('hidden', !r);
+    t.classList.toggle('pinned', t === pinned && !!r);
+    const pin = t.querySelector('.act.pin');
+    if (pin) pin.title = t === pinned ? 'Desafixar' : 'Fixar na tela grande';
+    if (!r) {
+      delete t.dataset.placed;
+      continue;
+    }
+    t.classList.toggle('main', t === main);
+    t.classList.toggle('strip', !!r.strip);
+    t.classList.toggle('small', r.w < 300);
+    // Na primeira vez a janela aparece direto no lugar, sem deslizar.
+    const first = !t.dataset.placed;
+    if (first) t.style.transition = 'none';
+    t.style.left = r.x + 'px';
+    t.style.top = r.y + 'px';
+    t.style.width = r.w + 'px';
+    t.style.height = r.h + 'px';
+    if (first) {
+      t.offsetWidth;
+      t.style.transition = '';
+      t.dataset.placed = '1';
+    }
+  }
+}
+
+// Tela vazia: se alguém está ao vivo e eu fechei, mostra o botão pra assistir.
+function renderEmptyWatch() {
+  const box = $('#empty-watch');
+  box.textContent = '';
+  const live = [...peers.values()].filter((p) => p.live && !receiving.has(p.id));
+  $('.empty-title').textContent = live.length
+    ? live.length === 1
+      ? `${live[0].name} está ao vivo`
+      : `${live.length} pessoas ao vivo`
+    : 'Ninguém está transmitindo agora';
+  for (const p of live) {
+    const b = document.createElement('button');
+    b.innerHTML = '<span class="live-dot"></span><span></span>';
+    b.lastChild.textContent = `Assistir ${p.name}`;
+    b.onclick = () => watch(p.id);
+    box.append(b);
+  }
+}
+
+// Avatar com a inicial e uma cor tirada do nome.
+function avatar(name) {
+  const a = document.createElement('span');
+  a.className = 'avatar';
+  a.textContent = (name.trim()[0] || '?').toUpperCase();
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  a.style.background = `hsl(${hash % 360} 70% 72%)`;
+  return a;
+}
+
+function personRow(name, status, live) {
+  const li = document.createElement('li');
+  const who = document.createElement('span');
+  who.className = 'who';
+  who.innerHTML = '<strong></strong><span></span>';
+  who.querySelector('strong').textContent = name;
+  const st = who.querySelector('span');
+  st.textContent = status;
+  st.classList.toggle('live', live);
+  li.append(avatar(name), who);
+  return li;
+}
+
+const statusOf = (screen, live) => (screen ? 'transmitindo a tela' : live ? 'com a câmera ligada' : 'na sala');
 
 function renderPeople() {
+  $('#people-count').textContent = peers.size + 1;
+  if (!$('#empty').hidden) renderEmptyWatch();
   const list = $('#people');
   list.textContent = '';
-
-  const me = document.createElement('li');
-  me.innerHTML = '<span class="pname"></span>';
-  me.querySelector('.pname').textContent = `${myName} (você)`;
-  if (isLive()) me.append(badge());
-  list.append(me);
-
+  list.append(personRow(`${myName} (você)`, statusOf(!!screenStream, isLive()), isLive()));
   for (const p of peers.values()) {
-    const li = document.createElement('li');
-    const n = document.createElement('span');
-    n.className = 'pname';
-    n.textContent = p.name;
-    li.append(n);
-    if (p.live) {
-      li.append(badge());
-      if (!receiving.has(p.id)) {
-        const b = document.createElement('button');
-        b.textContent = 'Assistir';
-        b.onclick = () => watch(p.id);
-        li.append(b);
-      }
+    const li = personRow(p.name, statusOf(p.screen, p.live), p.live);
+    if (p.live && !receiving.has(p.id)) {
+      const b = document.createElement('button');
+      b.textContent = 'Assistir';
+      b.onclick = () => watch(p.id);
+      li.append(b);
     }
     list.append(li);
   }
-}
-
-function badge() {
-  const b = document.createElement('span');
-  b.className = 'badge';
-  b.textContent = 'AO VIVO';
-  return b;
 }
 
 // ---------- Qualidade real (pra saber o que está acontecendo) ----------
@@ -1214,5 +1525,7 @@ setInterval(() => updateStats().catch(() => {}), 2000);
 
 // ---------- Início ----------
 
+injectIcons(document);
+injectIcons($('#tile-tpl').content);
 if (!room) showHome();
 else showJoin();

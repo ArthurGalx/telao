@@ -32,54 +32,97 @@
 
   <!-- Sala -->
   <div id="app" hidden>
-    <header class="bar">
-      <div class="bar-left">
-        <span class="logo small">Telão</span>
-        <span class="room-name" id="room-label"></span>
-        <button id="copy-btn" class="ghost">Copiar link</button>
-      </div>
-      <div class="bar-right">
-        <span id="status" class="status"></span>
-        <select id="quality" title="Qualidade da sua transmissão">
-          <option value="leve">Leve · 480p</option>
-          <option value="normal" selected>Normal · 720p</option>
-          <option value="fluida">Fluida · 720p 60fps</option>
-          <option value="alta">Alta · 1080p</option>
-          <option value="maxima">Máxima · 1080p 60fps</option>
-        </select>
-        <button id="cam-btn">Ligar câmera</button>
-        <select id="cam-mode" title="Onde sua câmera aparece">
-          <option value="separate">Câmera em quadrado separado</option>
-        </select>
-        <button id="stream-btn" class="primary">Transmitir tela</button>
-      </div>
-    </header>
+    <div id="toast" class="toast" hidden></div>
 
-    <div class="layout">
-      <section id="grid" class="grid"></section>
-      <section id="empty" class="empty">
-        <p class="empty-title">Ninguém está transmitindo agora</p>
-        <p>Clique em <strong>Transmitir tela</strong> e escolha:</p>
-        <ul>
-          <li><strong>Guia do Chrome</strong> pra mostrar um vídeo ou site, com som (deixe marcado “Compartilhar áudio da guia”).</li>
-          <li><strong>Janela</strong> pra jogos, com o som só do jogo (marque “Compartilhar também o áudio do app”). <strong>Tela inteira</strong> vai sem som, pra não levar as vozes do Discord junto.</li>
-        </ul>
-        <p>Quer mostrar a cara? <strong>Ligar câmera</strong>: ela pode aparecer num quadrado separado ou recortada, sem o fundo, em cima da tela de quem estiver transmitindo. Dá pra arrastar e mudar o tamanho de cada pessoa.</p>
-        <p class="hint">Se o jogo aparecer preto, coloque ele em “tela cheia sem bordas”.</p>
+    <div class="room">
+      <section id="stage" class="stage">
+        <div id="grid"></div>
+
+        <div id="empty" class="empty">
+          <div class="empty-icon" data-icon="screen"></div>
+          <p class="empty-title">Ninguém está transmitindo agora</p>
+          <p class="empty-text">Compartilhe uma <strong>guia do Chrome</strong> pra mostrar um vídeo, com o som da guia, ou a <strong>janela do jogo</strong>, com o som só do jogo. A tela inteira vai sem som, pra não levar o Discord junto.</p>
+          <div id="empty-watch" class="empty-watch"></div>
+          <div class="empty-actions">
+            <button class="primary" data-action="share"><span data-icon="screen"></span>Compartilhar tela</button>
+            <button data-action="cam"><span data-icon="cam"></span>Ligar câmera</button>
+          </div>
+          <p class="empty-hint">Jogo aparecendo preto? Coloque ele em “tela cheia sem bordas”.</p>
+        </div>
       </section>
 
-      <aside class="people">
-        <h2>Na sala</h2>
+      <aside id="people-panel" class="panel" hidden>
+        <header class="panel-head">
+          <h2>Pessoas na sala</h2>
+          <button class="icon-btn" id="people-close" title="Fechar" data-icon="close"></button>
+        </header>
+        <button class="invite" id="invite-btn"><span data-icon="link"></span>Copiar link de convite</button>
         <ul id="people"></ul>
-
-        <h2 class="view-title">Visualização</h2>
-        <div class="seg">
-          <button data-view="grid">Grade</button>
-          <button data-view="spotlight">Tela grande</button>
-        </div>
-        <label class="check"><input type="checkbox" id="show-mine"> Mostrar minha prévia</label>
-        <p class="side-hint">Na tela grande, clique numa janela pequena pra trocar qual fica grande.</p>
       </aside>
+    </div>
+
+    <footer class="controls">
+      <div class="ctl-left">
+        <span class="brand">Telão</span>
+        <span class="divider"></span>
+        <button id="copy-btn" class="room-chip" title="Copiar link da sala"><span id="room-label"></span><span data-icon="copy"></span></button>
+      </div>
+
+      <div class="ctl-center">
+        <div class="split">
+          <button id="cam-btn" class="round" title="Ligar câmera" data-icon="cam-off"></button>
+          <button class="caret" data-menu="cam-menu" title="Onde sua câmera aparece" data-icon="chevron"></button>
+        </div>
+        <div class="split">
+          <button id="stream-btn" class="round" title="Compartilhar tela" data-icon="screen"></button>
+          <button class="caret" data-menu="share-menu" title="Qualidade da transmissão" data-icon="chevron"></button>
+        </div>
+        <button class="round" data-menu="layout-menu" title="Layout" data-icon="layout"></button>
+        <button id="leave-btn" class="round leave" title="Sair da sala" data-icon="leave"></button>
+      </div>
+
+      <div class="ctl-right">
+        <button id="people-btn" class="round ghost" title="Pessoas na sala"><span data-icon="people"></span><span id="people-count" class="count"></span></button>
+      </div>
+    </footer>
+
+    <!-- Menus que abrem em cima da barra -->
+    <div id="cam-menu" class="menu" hidden>
+      <p class="menu-title">Onde sua câmera aparece</p>
+      <div id="cam-options" class="menu-list"></div>
+      <p class="menu-hint">Recortada: sem o fundo, em cima da tela de quem está transmitindo. Qualquer um pode arrastar e mudar o tamanho.</p>
+    </div>
+
+    <div id="share-menu" class="menu" hidden>
+      <p class="menu-title">Qualidade da transmissão</p>
+      <div id="quality-options" class="menu-list"></div>
+      <p class="menu-hint">Dá pra trocar durante a transmissão. Se aparecer “limitado pelo PC” ou “pela internet”, desça um nível.</p>
+    </div>
+
+    <div id="layout-menu" class="menu menu-wide" hidden>
+      <p class="menu-title">Layout</p>
+      <div class="layout-opts">
+        <button class="layout-opt" data-layout="auto">
+          <svg viewBox="0 0 96 60"><rect x="2" y="2" width="62" height="56" rx="5"/><rect x="68" y="2" width="26" height="17" rx="4"/><rect x="68" y="22" width="26" height="17" rx="4"/><rect x="68" y="42" width="26" height="16" rx="4" class="dim"/></svg>
+          <strong>Automático</strong>
+          <span>Apresentação quando alguém compartilha a tela</span>
+        </button>
+        <button class="layout-opt" data-layout="grid">
+          <svg viewBox="0 0 96 60"><rect x="2" y="2" width="45" height="27" rx="5"/><rect x="49" y="2" width="45" height="27" rx="5"/><rect x="2" y="31" width="45" height="27" rx="5"/><rect x="49" y="31" width="45" height="27" rx="5"/></svg>
+          <strong>Mosaico</strong>
+          <span>Todo mundo do mesmo tamanho</span>
+        </button>
+        <button class="layout-opt" data-layout="presentation">
+          <svg viewBox="0 0 96 60"><rect x="2" y="2" width="70" height="56" rx="5"/><rect x="76" y="2" width="18" height="12" rx="3"/><rect x="76" y="17" width="18" height="12" rx="3"/><rect x="76" y="32" width="18" height="12" rx="3"/></svg>
+          <strong>Apresentação</strong>
+          <span>Uma tela grande, o resto do lado</span>
+        </button>
+      </div>
+      <label class="switch-row">
+        <span>Mostrar minha prévia</span>
+        <input type="checkbox" id="show-mine" class="switch">
+      </label>
+      <p class="menu-hint">Pra fixar alguém na tela grande, passe o mouse na janela e clique no <span data-icon="pin" class="inline-icon"></span>.</p>
     </div>
   </div>
 
@@ -88,19 +131,22 @@
       <div class="tile-video">
         <video playsinline autoplay></video>
         <div class="faces"></div>
-        <button class="unmute" hidden>Clique pra ativar o som</button>
         <div class="overlay-status"></div>
+        <button class="unmute" hidden><span data-icon="volume"></span>Clique pra ativar o som</button>
+        <div class="tile-top">
+          <span class="tile-stats"></span>
+          <div class="tile-actions">
+            <button class="act pin" title="Fixar na tela grande" data-icon="pin"></button>
+            <button class="act pip" title="Janela flutuante (fica por cima das outras janelas)" data-icon="pip"></button>
+            <button class="act fs" title="Tela cheia" data-icon="fullscreen"></button>
+            <button class="act close" title="Parar de assistir" data-icon="close"></button>
+          </div>
+        </div>
+        <div class="tile-bottom">
+          <span class="tile-label"><span class="pin-mark" data-icon="pin"></span><span class="tile-name"></span><span class="tile-info"></span></span>
+          <label class="vol" title="Volume"><span data-icon="volume"></span><input class="volume" type="range" min="0" max="1" step="0.05" value="1"></label>
+        </div>
       </div>
-      <footer class="tile-bar">
-        <span class="tile-name"></span>
-        <span class="tile-info"></span>
-        <span class="tile-stats"></span>
-        <span class="spacer"></span>
-        <input class="volume" type="range" min="0" max="1" step="0.05" value="1" title="Volume">
-        <button class="icon pip" title="Janela flutuante (fica por cima das outras janelas)">⧉</button>
-        <button class="icon fs" title="Tela cheia">⛶</button>
-        <button class="icon close" title="Fechar">✕</button>
-      </footer>
     </article>
   </template>
 

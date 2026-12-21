@@ -9,23 +9,34 @@ O servidor só serve pra conectar as pessoas, então ele é leve e barato.
 ## Como usar
 
 1. Abra o site e crie uma sala.
-2. Clique em **Copiar link** e mande no Discord.
-3. Clique em **Transmitir** e escolha o que mostrar:
+2. Clique no nome da sala, embaixo à esquerda, pra copiar o link, e mande no Discord.
+3. Na barra de baixo, clique no botão de **compartilhar tela** e escolha o que mostrar:
    - **Guia do Chrome**: pra vídeo ou site. Deixe marcado **"Compartilhar áudio da guia"**.
    - **Janela**: pra jogo. Marque **"Compartilhar também o áudio do app"** pra ir o som só do jogo.
    - **Tela inteira**: vai sem som (veja abaixo).
-4. Quem está na sala começa a assistir sozinho. Mais de uma pessoa pode transmitir ao mesmo tempo.
-5. Quer mostrar a cara? Clique em **Ligar câmera** e escolha ao lado onde ela aparece:
-   - **Câmera recortada na tela de alguém**: tira o fundo e coloca você em cima da tela de quem está transmitindo, tipo streamer. Várias pessoas podem aparecer na mesma tela. Pra recortar a sua câmera precisa de Chrome ou Edge.
-   - **Câmera em quadrado separado**: a câmera aparece numa janela própria.
+4. Quem está na sala começa a assistir sozinho. Mais de uma pessoa pode transmitir ao mesmo tempo. Fechou uma transmissão sem querer? Ela aparece de novo pelo botão **Assistir** (na tela vazia ou no painel de pessoas).
+5. Quer mostrar a cara? Clique no botão da **câmera**. Na setinha do lado você escolhe onde ela aparece:
+   - **Recortada na tela de alguém**: tira o fundo e coloca você em cima da tela de quem está transmitindo, tipo streamer. Várias pessoas podem aparecer na mesma tela. Pra recortar a sua câmera precisa de Chrome ou Edge.
+   - **Quadrado separado**: a câmera aparece numa janela própria.
 6. Qualquer um pode **arrastar** as pessoas recortadas pela tela e **mudar o tamanho** (rodinha do mouse ou o cantinho laranja). Todo mundo vê a mesma posição.
+
+### Layout
+
+No botão de layout da barra de baixo:
+
+- **Automático**: quando alguém compartilha a tela, ela fica grande e as câmeras ficam do lado. Sem tela compartilhada, fica em mosaico.
+- **Mosaico**: todo mundo do mesmo tamanho.
+- **Apresentação**: sempre uma janela grande e o resto do lado.
+- **Fixar**: passe o mouse numa janela e clique no alfinete. Ela fica na tela grande até você desafixar. Na apresentação, clicar numa janela pequena também leva ela pra tela grande.
+- **Mostrar minha prévia**: desligue pra não ver a sua própria tela e câmera.
+
+Passando o mouse numa janela aparecem também a **janela flutuante** (fica por cima dos outros programas), a **tela cheia**, o **volume** e a qualidade que está chegando.
 
 ### Dicas
 
 - **Jogo aparecendo preto:** coloque o jogo em "tela cheia sem bordas" (borderless).
 - **Som:** vai só o som da **guia** ou do **programa** compartilhado (o jogo). O som do PC inteiro é sempre bloqueado, porque levaria junto as vozes do Discord e todo mundo ouviria eco. Por isso tela inteira vai sem som. Se o Chrome não conseguir pegar o som só do jogo (Windows antigo ou Chrome desatualizado), a janela também vai sem som e aparece um aviso.
-- **Visualização:** na barra da direita dá pra escolher **Grade** ou **Tela grande** (uma janela grande e as outras pequenas do lado) e esconder a sua própria prévia.
-- **Qualidade:** quanto mais alta, mais upload por pessoa assistindo: Leve (480p) até 1,2 Mbps, Normal (720p) até 2,5 Mbps, Fluida (720p 60fps) até 4 Mbps, Alta (1080p) até 5 Mbps e Máxima (1080p 60fps) até 8 Mbps. A janela de quem transmite mostra o que está saindo de verdade e se está "limitado pelo PC" ou "pela internet": se aparecer isso, baixe um nível.
+- **Qualidade:** na setinha do botão de compartilhar tela. Dá pra trocar no meio da transmissão. Quanto mais alta, mais upload por pessoa assistindo: 480p até 1,2 Mbps, 720p até 2,5 Mbps, 720p 60fps até 4 Mbps, 1080p até 5 Mbps e 1080p 60fps até 8 Mbps. Passando o mouse na sua janela aparece o que está saindo de verdade e se está "limitado pelo PC" ou "pela internet": se aparecer isso, baixe um nível.
 - **Quantas pessoas:** como quem transmite manda o vídeo pra cada amigo separado, funciona bem até umas 4 ou 5 pessoas assistindo.
 - **Celular:** dá pra assistir. Pra transmitir, só no computador (Chrome ou Edge).
 
