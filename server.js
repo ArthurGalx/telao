@@ -70,7 +70,7 @@ const server = http.createServer((req, res) => {
 // ---- Salas ----
 const rooms = new Map(); // nome da sala -> Map(id -> pessoa)
 
-const info = (p) => ({ id: p.id, name: p.name, live: p.live, screen: p.screen, face: p.face });
+const info = (p) => ({ id: p.id, name: p.name, live: p.live, screen: p.screen, face: p.face, cut: p.cut });
 const send = (ws, msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
 function broadcast(peers, msg, exceptId) {
   for (const p of peers.values()) if (p.id !== exceptId) send(p.ws, msg);
@@ -116,7 +116,7 @@ wss.on('connection', (ws) => {
         return ws.close();
       }
       const name = String(msg.name || '').trim().slice(0, 24) || 'Anônimo';
-      me = { id: crypto.randomUUID().slice(0, 8), name, room, live: false, screen: false, face: null, ws };
+      me = { id: crypto.randomUUID().slice(0, 8), name, room, live: false, screen: false, face: null, cut: false, ws };
       send(ws, { type: 'welcome', id: me.id, peers: [...peers.values()].map(info) });
       broadcast(peers, { type: 'peer-joined', peer: info(me) });
       peers.set(me.id, me);
@@ -128,6 +128,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'state') {
       me.live = !!msg.live;
       me.screen = !!msg.screen;
+      me.cut = !!msg.cut;
       me.face = cleanFace(msg.face);
       broadcast(peers, { type: 'peer-updated', peer: info(me) }, me.id);
     } else if (msg.type === 'face') {

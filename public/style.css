@@ -214,6 +214,7 @@ svg.i { width: 22px; height: 22px; display: block; fill: none; stroke: currentCo
 .act svg.i { width: 17px; height: 17px; }
 .tile.pinned .act.pin { color: var(--accent); }
 .tile.mine .act.pip { display: none; }
+.act.cut[hidden] { display: none; }
 
 .tile-label {
   display: inline-flex;
@@ -312,7 +313,24 @@ svg.i { width: 22px; height: 22px; display: block; fill: none; stroke: currentCo
   cursor: nwse-resize;
   opacity: 0;
 }
-.face:hover .face-name, .face:hover .face-resize, .face.dragging .face-name { opacity: 1; }
+.face-square {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(10, 11, 14, .7);
+  opacity: 0;
+}
+.face-square:hover { background: rgba(10, 11, 14, .9); }
+.face-square svg.i { width: 15px; height: 15px; }
+.face:hover .face-name, .face:hover .face-resize, .face:hover .face-square, .face.dragging .face-name { opacity: 1; }
+.face.dragging .face-square { opacity: 0; }
 .face-src { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 
 /* ---------- Painel de pessoas ---------- */

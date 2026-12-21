@@ -19,6 +19,7 @@ O servidor só serve pra conectar as pessoas, então ele é leve e barato.
    - **Recortada na tela de alguém**: tira o fundo e coloca você em cima da tela de quem está transmitindo, tipo streamer. Várias pessoas podem aparecer na mesma tela. Pra recortar a sua câmera precisa de Chrome ou Edge.
    - **Quadrado separado**: a câmera aparece numa janela própria.
 6. Qualquer um pode **arrastar** as pessoas recortadas pela tela e **mudar o tamanho** (rodinha do mouse ou o cantinho laranja). Todo mundo vê a mesma posição.
+7. Qualquer um também pode **mudar a câmera de alguém**: passe o mouse na câmera em quadrado e clique no botão de recortar (a pessoa vai pra cima da tela que está grande), ou passe o mouse na pessoa recortada e clique no botão do canto pra ela voltar pro quadrado. O dono da câmera recebe um aviso de quem mudou. Recortar só funciona se a pessoa estiver no Chrome ou no Edge.
 
 ### Layout
 

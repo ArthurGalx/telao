@@ -72,6 +72,8 @@ const ICONS = {
   pin: '<path d="M9 3.8h6M10 3.8l-.6 5.6-3 3.1v1.3h11.2v-1.3l-3-3.1-.6-5.6M12 13.8V20"/>',
   pip: '<rect x="3" y="5" width="18" height="14" rx="2.2"/><rect x="12" y="11.5" width="6.5" height="5" rx="1.2"/>',
   fullscreen: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>',
+  cutout: '<circle cx="12" cy="8.2" r="3.3"/><path d="M5.5 20.5a6.5 6.5 0 0 1 13 0M3 7V4.5A1.5 1.5 0 0 1 4.5 3H7M17 3h2.5A1.5 1.5 0 0 1 21 4.5V7"/>',
+  square: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="10.5" r="2.6"/><path d="M7.5 20a4.5 4.5 0 0 1 9 0"/>',
   volume: '<path d="M4 9.5v5h3.6L12.5 18V6L7.6 9.5H4z"/><path d="M16 9a4.2 4.2 0 0 1 0 6M18.6 6.4a7.8 7.8 0 0 1 0 11.2"/>',
 };
 
@@ -332,7 +334,7 @@ const isLive = () => !!(out.screen || out.cam || out.face);
 
 // Conta pra sala o que eu estou mandando e onde está minha câmera recortada.
 function sendState() {
-  const state = { live: isLive(), screen: !!screenStream, face: myFace };
+  const state = { live: isLive(), screen: !!screenStream, face: myFace, cut: CAN_CUTOUT };
   const key = JSON.stringify(state);
   if (key === stateSent) return;
   stateSent = key;
@@ -373,7 +375,7 @@ async function handle(msg) {
         // Alguém moveu minha câmera recortada.
         if (myFace && p.face && p.face.target === myFace.target) {
           Object.assign(myFace, { x: p.face.x, y: p.face.y, h: p.face.h });
-          stateSent = JSON.stringify({ live: isLive(), screen: !!screenStream, face: myFace });
+          stateSent = JSON.stringify({ live: isLive(), screen: !!screenStream, face: myFace, cut: CAN_CUTOUT });
           renderFaces();
         }
         break;
@@ -434,6 +436,11 @@ async function handleSignal(from, d) {
       await applyBitrate(pc);
       break;
     }
+
+    // --- Alguém mudou onde minha câmera aparece ---
+    case 'cam-mode':
+      if (typeof d.choice === 'string') applyCamChoice(d.choice, peers.get(from)?.name);
+      break;
 
     // --- Chegou em quem assiste ---
     case 'offer':
@@ -829,6 +836,12 @@ function createFaceOverlay(owner, stream, layer) {
   const handle = document.createElement('div');
   handle.className = 'face-resize';
   handle.title = 'Arraste pra mudar o tamanho';
+  const square = document.createElement('button');
+  square.className = 'face-square';
+  square.title = 'Voltar pra quadrado separado';
+  setIcon(square, 'square');
+  square.addEventListener('pointerdown', (e) => e.stopPropagation());
+  square.onclick = () => setCamMode(owner, 'separate');
   const video = document.createElement('video');
   video.className = 'face-src';
   video.disablePictureInPicture = true;
@@ -836,7 +849,7 @@ function createFaceOverlay(owner, stream, layer) {
   video.playsInline = true;
   video.autoplay = true;
   video.srcObject = stream;
-  el.append(canvas, label, handle, video);
+  el.append(canvas, label, handle, square, video);
   layer.append(el);
   video.play().catch(() => {});
 
@@ -953,7 +966,7 @@ function moveFace(owner, p, now) {
   const place = owner === myId ? myFace : peers.get(owner)?.face;
   if (!place) return;
   Object.assign(place, { x: p.x, y: p.y, h: p.h });
-  if (owner === myId) stateSent = JSON.stringify({ live: isLive(), screen: !!screenStream, face: myFace });
+  if (owner === myId) stateSent = JSON.stringify({ live: isLive(), screen: !!screenStream, face: myFace, cut: CAN_CUTOUT });
   const flush = () => {
     moveTimers.delete(owner);
     send({ type: 'face', owner, x: place.x, y: place.y, h: place.h });
@@ -1026,6 +1039,7 @@ function renderLocalTiles() {
       tile.video.muted = true;
       tile.close.title = kind === 'cam' ? 'Desligar câmera' : 'Parar de compartilhar';
       tile.close.onclick = kind === 'cam' ? stopCam : stopScreen;
+      tile.owner = () => myId;
       localTiles.set(kind, tile);
     }
     if (tile.video.srcObject !== stream) tile.video.srcObject = stream;
@@ -1069,6 +1083,7 @@ function ensureRemoteTile(id, entry, kind) {
   if (tile) return tile;
   const name = peers.get(id)?.name || '…';
   tile = makeTile(kind === 'cam' ? `${name} · câmera` : name, false, kind);
+  tile.owner = () => id;
   tile.close.onclick = () => {
     closedByMe.add(id);
     signal(id, { t: 'unwatch' });
@@ -1179,6 +1194,7 @@ function makeTile(name, mine, kind) {
     fs: el.querySelector('.fs'),
     pip: el.querySelector('.pip'),
     pin: el.querySelector('.pin'),
+    cut: el.querySelector('.cut'),
     close: el.querySelector('.close'),
   };
   el.classList.toggle('mine', mine);
@@ -1218,6 +1234,12 @@ function makeTile(name, mine, kind) {
   };
   tile.fs.onclick = fullscreen;
   tile.video.ondblclick = fullscreen;
+  el.tile = tile;
+  // Recortar a câmera dessa pessoa e pôr em cima de uma tela.
+  tile.cut.onclick = () => {
+    const target = cutTarget();
+    if (target) setCamMode(tile.owner(), 'on:' + target);
+  };
   // Fixar: essa janela fica grande, com as outras do lado.
   tile.pin.onclick = () => {
     pinned = pinned === el ? null : el;
@@ -1267,6 +1289,61 @@ try {
     if (v) await v.requestPictureInPicture();
   });
 } catch {}
+
+// ---------- Mudar onde a câmera de alguém aparece ----------
+// Qualquer um pode recortar a câmera de alguém (pôr em cima de uma tela) ou voltar
+// ela pra quadrado. O pedido vai pro navegador do dono, que é quem faz o recorte.
+
+const screenOwners = () => [...(screenStream && myId ? [myId] : []), ...[...peers.values()].filter((p) => p.screen).map((p) => p.id)];
+
+// Em qual tela pôr a pessoa recortada: a que está grande; se não, a de alguém que eu assisto; se não, qualquer uma.
+function cutTarget() {
+  const owners = screenOwners();
+  const main = document.querySelector('#grid .tile.main:not(.cam)');
+  const mainOwner = main?.tile?.owner?.();
+  if (owners.includes(mainOwner)) return mainOwner;
+  return owners.find((id) => receiving.get(id)?.tiles.has('screen')) || owners[0] || null;
+}
+
+function canCut(owner) {
+  return owner === myId ? CAN_CUTOUT : !!peers.get(owner)?.cut;
+}
+
+function updateCutButton(t) {
+  const tile = t.tile;
+  if (!tile?.cut) return;
+  const owner = tile.owner?.();
+  const show = tile.kind === 'cam' && !!owner && canCut(owner) && !!cutTarget();
+  tile.cut.hidden = !show;
+  if (show) {
+    const target = cutTarget();
+    const where = target === owner ? 'na própria tela' : target === myId ? 'na sua tela' : `na tela de ${peers.get(target)?.name || ''}`;
+    tile.cut.title = `Recortar e pôr ${where}`;
+  }
+}
+
+function setCamMode(owner, choice) {
+  if (owner === myId) applyCamChoice(choice, null);
+  else signal(owner, { t: 'cam-mode', choice });
+}
+
+// Aplica a escolha (minha ou de um amigo) de onde minha câmera aparece.
+function applyCamChoice(choice, byName) {
+  if (!camStream) return;
+  if (choice !== 'separate') {
+    const target = choice.startsWith('on:') ? choice.slice(3) : '';
+    const ok = CAN_CUTOUT && (target === myId ? !!screenStream : !!peers.get(target)?.screen);
+    if (!ok) return;
+  }
+  if (choice === camChoice) return;
+  camChoice = choice;
+  renderCamOptions();
+  refreshOutputs();
+  if (byName) {
+    const where = choice === 'separate' ? 'num quadrado separado' : 'recortada em cima da tela';
+    toast(`${byName} colocou sua câmera ${where}`);
+  }
+}
 
 // ---------- Layout das janelas ----------
 // Mosaico: todo mundo do mesmo tamanho. Apresentação: uma janela grande e o resto
@@ -1403,6 +1480,7 @@ function layout() {
     t.classList.toggle('pinned', t === pinned && !!r);
     const pin = t.querySelector('.act.pin');
     if (pin) pin.title = t === pinned ? 'Desafixar' : 'Fixar na tela grande';
+    updateCutButton(t);
     if (!r) {
       delete t.dataset.placed;
       continue;
@@ -1472,6 +1550,7 @@ const statusOf = (screen, live) => (screen ? 'transmitindo a tela' : live ? 'com
 
 function renderPeople() {
   $('#people-count').textContent = peers.size + 1;
+  for (const t of document.querySelectorAll('#grid .tile')) updateCutButton(t);
   if (!$('#empty').hidden) renderEmptyWatch();
   const list = $('#people');
   list.textContent = '';
