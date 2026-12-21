@@ -104,10 +104,12 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .grid, .empty { grid-column: 1; grid-row: 1; }
 .grid {
   padding: 16px;
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: 16px;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-  align-content: start;
+  justify-content: center;
+  align-content: flex-start;
+  align-items: flex-start;
   overflow: auto;
 }
 .empty {
@@ -158,6 +160,11 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 
 /* ---- Janela de transmissão ---- */
 .tile {
+  /* A janela se ajusta ao formato do vídeo e nunca passa da altura da tela. */
+  --ar: 1.7778;
+  flex: 1 1 480px;
+  min-width: 0;
+  max-width: calc((100vh - 200px) * var(--ar));
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -165,7 +172,8 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
   display: flex;
   flex-direction: column;
 }
-.tile-video { position: relative; background: #000; aspect-ratio: 16 / 9; }
+.tile.cam { flex: 0 1 340px; }
+.tile-video { position: relative; background: #08090c; aspect-ratio: var(--ar); }
 .tile video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .overlay-status {
   position: absolute;
@@ -193,16 +201,18 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
   padding: 8px 10px;
   border-top: 1px solid var(--line);
 }
-.tile-name { font-weight: 600; }
+.tile-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tile-info { color: var(--muted); font-size: 13px; }
 .tile-stats { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace; opacity: .8; }
 .spacer { flex: 1; }
 .volume { width: 90px; padding: 0; accent-color: var(--accent); }
 button.icon { padding: 3px 9px; background: transparent; }
+button.on { border-color: var(--accent); color: var(--accent); }
 .tile.mine .volume { display: none; }
 
 @media (max-width: 760px) {
   .layout { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
   .people { border-left: 0; border-top: 1px solid var(--line); }
-  .grid { grid-template-columns: 1fr; padding: 10px; }
+  .grid { padding: 10px; }
+  .tile, .tile.cam { flex-basis: 100%; max-width: 100%; }
 }

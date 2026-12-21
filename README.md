@@ -14,6 +14,9 @@ O servidor só serve pra conectar as pessoas, então ele é leve e barato.
    - **Guia do Chrome**: pra vídeo ou site. Deixe marcado **"Compartilhar áudio da guia"**.
    - **Tela inteira** ou **janela**: pra jogo. Vai sem som (veja abaixo).
 4. Quem está na sala começa a assistir sozinho. Mais de uma pessoa pode transmitir ao mesmo tempo.
+5. Quer mostrar a cara? Clique em **Ligar câmera** e escolha ao lado:
+   - **Câmera recortada na tela**: tira o fundo e coloca você no canto de baixo da transmissão, tipo streamer. Só no Chrome ou Edge.
+   - **Câmera em quadrado separado**: a câmera aparece numa janela própria, ao lado da tela.
 
 ### Dicas
 
@@ -59,3 +62,4 @@ A solução é um servidor TURN. Dá pra criar um grátis no [Metered](https://w
 
 - `server.js`: servidor (entrega o site e conecta as pessoas da sala)
 - `public/index.html`, `public/style.css`, `public/app.js`: o site
+- `public/vendor/mediapipe/` e `public/models/`: biblioteca do Google (MediaPipe, licença Apache 2.0) que recorta o fundo da câmera. Só é baixada por quem liga a câmera recortada.

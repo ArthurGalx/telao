@@ -17,6 +17,9 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.tflite': 'application/octet-stream',
 };
 
 // Servidores que ajudam os navegadores a se acharem na internet.
@@ -56,7 +59,10 @@ const server = http.createServer((req, res) => {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
       return res.end('Não encontrado');
     }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(full)] || 'application/octet-stream' });
+    const headers = { 'content-type': TYPES[path.extname(full)] || 'application/octet-stream' };
+    // A biblioteca de recorte é grande e não muda: o navegador pode guardar.
+    if (file.startsWith('/vendor/') || file.startsWith('/models/')) headers['cache-control'] = 'public, max-age=604800';
+    res.writeHead(200, headers);
     res.end(data);
   });
 });

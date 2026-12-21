@@ -44,7 +44,12 @@
           <option value="leve">Leve · 480p</option>
           <option value="normal" selected>Normal · 720p</option>
         </select>
-        <button id="stream-btn" class="primary">Transmitir</button>
+        <button id="cam-btn">Ligar câmera</button>
+        <select id="cam-mode" title="Como mostrar sua câmera">
+          <option value="overlay">Câmera recortada na tela</option>
+          <option value="separate">Câmera em quadrado separado</option>
+        </select>
+        <button id="stream-btn" class="primary">Transmitir tela</button>
       </div>
     </header>
 
@@ -52,11 +57,12 @@
       <section id="grid" class="grid"></section>
       <section id="empty" class="empty">
         <p class="empty-title">Ninguém está transmitindo agora</p>
-        <p>Clique em <strong>Transmitir</strong> e escolha:</p>
+        <p>Clique em <strong>Transmitir tela</strong> e escolha:</p>
         <ul>
           <li><strong>Guia do Chrome</strong> pra mostrar um vídeo ou site, com som (deixe marcado “Compartilhar áudio da guia”).</li>
           <li><strong>Tela inteira</strong> ou <strong>janela</strong> pra jogos. Vai sem som, pra não levar as vozes do Discord junto.</li>
         </ul>
+        <p>Quer mostrar a cara? <strong>Ligar câmera</strong>: ela pode aparecer recortada, sem o fundo, em cima da sua tela, ou num quadrado separado.</p>
         <p class="hint">Se o jogo aparecer preto, coloque ele em “tela cheia sem bordas”.</p>
       </section>
 
