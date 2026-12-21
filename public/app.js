@@ -1,7 +1,8 @@
 // Telão — parte do navegador.
 // Quem transmite manda o vídeo direto pra cada amigo que está assistindo (WebRTC).
-// Cada pessoa pode mandar a tela e a câmera. A câmera pode ir num quadrado
-// separado ou recortada (sem o fundo) por cima da tela.
+// Cada pessoa pode mandar a tela e a câmera. A câmera vai num quadrado separado
+// ou recortada (sem o fundo) por cima da tela de alguém. Qualquer um pode arrastar
+// e redimensionar as pessoas recortadas, e todo mundo vê a mesma posição.
 
 const $ = (s) => document.querySelector(s);
 
@@ -10,13 +11,16 @@ const PRESETS = {
   normal: { w: 1280, h: 720, fps: 30, bitrate: 2_500_000 },
 };
 const CAM_BITRATE = 600_000;
+const FACE_BITRATE = 900_000;
 
-// Recortar o fundo precisa de recursos que só o Chrome e o Edge têm.
+// Recortar o fundo da própria câmera precisa de recursos do Chrome e do Edge.
+// (Quem só assiste vê as pessoas recortadas em qualquer navegador.)
 const CAN_CUTOUT =
   'MediaStreamTrackProcessor' in window && 'MediaStreamTrackGenerator' in window && 'OffscreenCanvas' in window;
 
 const cleanRoom = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
 const randomRoom = () => 'sala-' + Math.random().toString(36).slice(2, 7);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const params = new URLSearchParams(location.search);
 const room = cleanRoom(params.get('sala'));
@@ -30,18 +34,22 @@ let msgChain = Promise.resolve();
 // O que eu capturo e o que eu mando
 let screenStream = null; // o que o Chrome capturou (tela, janela ou guia)
 let camStream = null; // minha câmera
-let cutout = null; // montagem da tela + câmera recortada
-let out = { screen: null, cam: null }; // o que está sendo enviado pros amigos
+let facePack = null; // minha câmera recortada (imagem + máscara lado a lado)
+let camChoice = 'separate'; // 'separate' ou 'on:<id de quem tem a tela>'
+let myFace = null; // { target, x, y, h } da minha câmera recortada
+let out = { screen: null, cam: null, face: null }; // o que está sendo enviado
 let outKey = '';
-let liveSent = false;
+let stateSent = '';
 let refreshChain = Promise.resolve();
 
-const peers = new Map(); // id -> { id, name, live }
-const watchers = new Set(); // amigos que pediram pra assistir minha transmissão
+const peers = new Map(); // id -> { id, name, live, screen, face }
+const watchers = new Set(); // amigos que pediram pra assistir o que eu mando
 const sending = new Map(); // id do amigo -> RTCPeerConnection
 const receiving = new Map(); // id de quem transmite -> { pc, tiles: Map(tipo -> janela) }
 const closedByMe = new Set(); // transmissões que eu fechei (não reabrir sozinho)
 const localTiles = new Map(); // tipo -> janela com a prévia do que eu mando
+const faceStreams = new Map(); // id -> vídeo da câmera recortada daquela pessoa
+const faceOverlays = new Map(); // id -> pessoa recortada desenhada em cima de uma tela
 
 // ---------- Telas ----------
 
@@ -105,15 +113,9 @@ function enterRoom() {
   if (!navigator.mediaDevices?.getUserMedia) camBtn.hidden = true;
   camBtn.onclick = () => (camStream ? stopCam() : startCam());
 
-  const mode = $('#cam-mode');
-  if (!CAN_CUTOUT) {
-    mode.value = 'separate';
-    mode.querySelector('[value="overlay"]').disabled = true;
-  } else {
-    mode.value = localStorage.getItem('telao-cam-modo') || 'overlay';
-  }
-  mode.onchange = () => {
-    localStorage.setItem('telao-cam-modo', mode.value);
+  $('#cam-mode').onchange = (e) => {
+    camChoice = e.target.value;
+    localStorage.setItem('telao-cam-modo', camChoice === 'separate' ? 'separate' : 'overlay');
     refreshOutputs();
   };
 
@@ -166,27 +168,44 @@ function resetConnections() {
   watchers.clear();
   for (const id of [...receiving.keys()]) stopWatching(id);
   peers.clear();
-  liveSent = false;
+  stateSent = '';
   renderPeople();
   updateViewerCount();
 }
 
-const isLive = () => !!(out.screen || out.cam);
+const isLive = () => !!(out.screen || out.cam || out.face);
+
+// Conta pra sala o que eu estou mandando e onde está minha câmera recortada.
+function sendState() {
+  const state = { live: isLive(), screen: !!screenStream, face: myFace };
+  const key = JSON.stringify(state);
+  if (key === stateSent) return;
+  stateSent = key;
+  send({ type: 'state', ...state });
+}
 
 async function handle(msg) {
   switch (msg.type) {
-    case 'welcome':
+    case 'welcome': {
+      const oldId = myId;
       myId = msg.id;
       setStatus('');
       peers.clear();
       for (const p of msg.peers) peers.set(p.id, p);
-      if (isLive()) {
-        send({ type: 'live', live: true });
-        liveSent = true;
+      // Se reconectei, meu id mudou: atualiza onde minha câmera aparece.
+      if (oldId && camChoice === 'on:' + oldId) camChoice = 'on:' + myId;
+      if (myFace && myFace.target === oldId) myFace.target = myId;
+      if (oldId && faceStreams.has(oldId)) {
+        faceStreams.set(myId, faceStreams.get(oldId));
+        faceStreams.delete(oldId);
       }
+      sendState();
       for (const p of msg.peers) if (p.live && !closedByMe.has(p.id)) watch(p.id);
+      renderCamOptions();
       renderPeople();
+      renderFaces();
       break;
+    }
 
     case 'peer-joined':
       peers.set(msg.peer.id, msg.peer);
@@ -195,12 +214,24 @@ async function handle(msg) {
 
     case 'peer-updated': {
       const p = msg.peer;
+      if (p.id === myId) {
+        // Alguém moveu minha câmera recortada.
+        if (myFace && p.face && p.face.target === myFace.target) {
+          Object.assign(myFace, { x: p.face.x, y: p.face.y, h: p.face.h });
+          stateSent = JSON.stringify({ live: isLive(), screen: !!screenStream, face: myFace });
+          renderFaces();
+        }
+        break;
+      }
+      const prev = peers.get(p.id);
       peers.set(p.id, p);
       if (p.live && !receiving.has(p.id) && !closedByMe.has(p.id)) watch(p.id);
       if (!p.live) {
         closedByMe.delete(p.id);
         stopWatching(p.id);
       }
+      if (prev?.screen !== p.screen || prev?.name !== p.name) renderCamOptions();
+      renderFaces();
       renderPeople();
       break;
     }
@@ -212,6 +243,7 @@ async function handle(msg) {
       sending.get(msg.id)?.close();
       sending.delete(msg.id);
       stopWatching(msg.id);
+      renderCamOptions();
       renderPeople();
       updateViewerCount();
       break;
@@ -310,6 +342,7 @@ async function startScreen() {
   $('#stream-btn').textContent = 'Parar tela';
   $('#stream-btn').classList.add('stop');
   $('#quality').disabled = true;
+  renderCamOptions();
   await refreshOutputs();
 }
 
@@ -320,6 +353,7 @@ function stopScreen() {
   $('#stream-btn').textContent = 'Transmitir tela';
   $('#stream-btn').classList.remove('stop');
   $('#quality').disabled = false;
+  renderCamOptions();
   refreshOutputs();
 }
 
@@ -340,6 +374,7 @@ async function startCam() {
   t.onended = () => stopCam();
   $('#cam-btn').textContent = 'Desligar câmera';
   $('#cam-btn').classList.add('on');
+  renderCamOptions(true);
   await refreshOutputs();
 }
 
@@ -352,31 +387,58 @@ function stopCam() {
   refreshOutputs();
 }
 
-// Decide o que mandar (tela, câmera, ou tela com a câmera recortada em cima)
-// e reconecta quem está assistindo quando isso muda.
+// Opções de onde mostrar minha câmera: quadrado separado ou recortada na tela de alguém.
+function renderCamOptions(pickDefault = false) {
+  const sel = $('#cam-mode');
+  const options = [['separate', 'Câmera em quadrado separado']];
+  if (CAN_CUTOUT && myId) {
+    if (screenStream) options.push(['on:' + myId, 'Câmera recortada na minha tela']);
+    for (const p of peers.values()) {
+      if (p.screen) options.push(['on:' + p.id, `Câmera recortada na tela de ${p.name}`]);
+    }
+  }
+  sel.textContent = '';
+  for (const [value, label] of options) sel.append(new Option(label, value));
+
+  const values = options.map((o) => o[0]);
+  let choice = camChoice;
+  if (!values.includes(choice) || (pickDefault && choice === 'separate')) {
+    choice = 'separate';
+    if (localStorage.getItem('telao-cam-modo') !== 'separate') {
+      choice = values.includes('on:' + myId) ? 'on:' + myId : values.find((v) => v.startsWith('on:')) || 'separate';
+    }
+  }
+  sel.value = choice;
+  if (choice !== camChoice) {
+    camChoice = choice;
+    refreshOutputs();
+  }
+}
+
+// Decide o que mandar (tela, câmera, câmera recortada) e reconecta quem está
+// assistindo quando isso muda.
 function refreshOutputs() {
   refreshChain = refreshChain.then(doRefresh).catch((err) => console.error(err));
   return refreshChain;
 }
 
 async function doRefresh() {
-  const wantCutout = !!(screenStream && camStream && CAN_CUTOUT && $('#cam-mode').value === 'overlay');
-  const sameSources =
-    cutout && cutout.screen === screenStream && cutout.cam === camStream;
+  const target = camStream && CAN_CUTOUT && camChoice.startsWith('on:') ? camChoice.slice(3) : null;
 
-  if (cutout && (!wantCutout || !sameSources)) {
-    cutout.stop();
-    cutout = null;
+  if (facePack && (!target || facePack.cam !== camStream)) {
+    facePack.stop();
+    facePack = null;
   }
-  if (wantCutout && !cutout) {
+  if (target && !facePack) {
     const btn = $('#cam-btn');
     btn.textContent = 'Carregando recorte…';
     btn.disabled = true;
     try {
-      cutout = await startCutout(screenStream, camStream);
+      facePack = await startFacePack(camStream);
     } catch (err) {
       console.error(err);
       alert('Não deu pra recortar o fundo da câmera. Ela vai aparecer num quadrado separado.\n\n' + err.message);
+      camChoice = 'separate';
       $('#cam-mode').value = 'separate';
     } finally {
       btn.disabled = false;
@@ -384,38 +446,50 @@ async function doRefresh() {
     }
   }
 
-  let screenOut = null;
-  let camOut = null;
-  if (screenStream) {
-    const video = cutout ? cutout.track : screenStream.getVideoTracks()[0];
-    screenOut = new MediaStream([video, ...screenStream.getAudioTracks()]);
-  }
-  if (camStream && !cutout) camOut = new MediaStream(camStream.getVideoTracks());
-
-  const key = [screenOut, camOut].map((s) => (s ? s.getTracks().map((t) => t.id).join('+') : '-')).join('|');
-  if (key === outKey) return;
-  outKey = key;
-  out = { screen: screenOut, cam: camOut };
-
-  renderLocalTiles();
-
-  const live = isLive();
-  if (!live) {
-    for (const pc of sending.values()) pc.close();
-    sending.clear();
-    watchers.clear();
+  // Onde minha câmera recortada aparece.
+  if (facePack && target) {
+    if (!myFace || myFace.target !== target) myFace = { target, ...defaultFacePlace(target) };
   } else {
-    // Quem já assiste recebe a nova combinação.
-    for (const id of watchers) await startSending(id);
+    myFace = null;
   }
-  if (live !== liveSent) {
-    send({ type: 'live', live });
-    liveSent = live;
+
+  const screenOut = screenStream ? new MediaStream(screenStream.getTracks()) : null;
+  const camOut = camStream && !facePack ? new MediaStream(camStream.getVideoTracks()) : null;
+  const faceOut = facePack ? new MediaStream([facePack.track]) : null;
+
+  const key = [screenOut, camOut, faceOut].map((s) => (s ? s.getTracks().map((t) => t.id).join('+') : '-')).join('|');
+  if (key !== outKey) {
+    outKey = key;
+    out = { screen: screenOut, cam: camOut, face: faceOut };
+    if (out.face) faceStreams.set(myId, out.face);
+    else faceStreams.delete(myId);
+    renderLocalTiles();
+
+    if (!isLive()) {
+      for (const pc of sending.values()) pc.close();
+      sending.clear();
+      watchers.clear();
+    } else {
+      // Quem já assiste recebe a nova combinação.
+      for (const id of watchers) await startSending(id);
+    }
   }
+  sendState();
+  renderFaces();
   renderPeople();
 }
 
-// ---------- Câmera recortada (sem fundo) em cima da tela ----------
+// Lugar inicial: canto de baixo à esquerda, um do lado do outro.
+function defaultFacePlace(target) {
+  let n = 0;
+  for (const p of peers.values()) if (p.face?.target === target) n++;
+  const h = 0.42;
+  return { x: clamp(0.015 + n * 0.2, 0, 0.85), y: 1 - h, h };
+}
+
+// ---------- Recortar o fundo da minha câmera ----------
+// Manda a câmera como um vídeo com a imagem na metade esquerda e a "máscara"
+// (onde tem pessoa) na metade direita. Quem assiste junta as duas e desenha só a pessoa.
 
 let segmenterPromise = null;
 
@@ -443,86 +517,59 @@ function loadSegmenter() {
   return segmenterPromise;
 }
 
-async function startCutout(screen, cam) {
+async function startFacePack(cam) {
   const segmenter = await loadSegmenter();
 
-  // Cópias das faixas, pra poder parar a montagem sem desligar a tela nem a câmera.
-  const screenTrack = screen.getVideoTracks()[0].clone();
+  // Cópia da câmera, pra poder parar o recorte sem desligar a câmera.
   const camTrack = cam.getVideoTracks()[0].clone();
   const generator = new MediaStreamTrackGenerator({ kind: 'video' });
-  generator.contentHint = screen.isTab ? 'detail' : 'motion';
+  generator.contentHint = 'motion';
   const writer = generator.writable.getWriter();
 
-  const ss = screenTrack.getSettings();
-  let W = ss.width || 1280;
-  let H = ss.height || 720;
-  const outCanvas = new OffscreenCanvas(W, H);
-  const outCtx = outCanvas.getContext('2d');
-  const screenCanvas = new OffscreenCanvas(W, H);
-  const screenCtx = screenCanvas.getContext('2d');
-  let hasScreen = false;
-
   const cs = camTrack.getSettings();
-  const camAspect = cs.width && cs.height ? cs.width / cs.height : 4 / 3;
-  const SH = 256;
-  const SW = Math.round(SH * camAspect);
-  const segCanvas = new OffscreenCanvas(SW, SH);
-  const segCtx = segCanvas.getContext('2d', { willReadFrequently: true });
-  const person = new OffscreenCanvas(SW, SH);
-  const personCtx = person.getContext('2d');
+  const aspect = cs.width && cs.height ? cs.width / cs.height : 4 / 3;
+  const HH = 360; // altura de cada metade
+  const HW = Math.round((HH * aspect) / 2) * 2;
+  const packed = new OffscreenCanvas(HW * 2, HH);
+  const packedCtx = packed.getContext('2d');
+
+  const SH = 256; // tamanho usado pra achar a pessoa
+  const SW = Math.round(SH * aspect);
+  const seg = new OffscreenCanvas(SW, SH);
+  const segCtx = seg.getContext('2d', { willReadFrequently: true });
+  const maskCanvas = new OffscreenCanvas(SW, SH);
+  const maskCtx = maskCanvas.getContext('2d');
+  const maskImg = maskCtx.createImageData(SW, SH);
 
   let running = true;
   let lastTs = 0;
+  const reader = new MediaStreamTrackProcessor({ track: camTrack }).readable.getReader();
 
-  // Guarda sempre o último quadro da tela.
-  const screenReader = new MediaStreamTrackProcessor({ track: screenTrack }).readable.getReader();
   (async () => {
     while (running) {
-      const { value: frame, done } = await screenReader.read();
-      if (done) break;
-      if (frame.displayWidth !== W || frame.displayHeight !== H) {
-        W = frame.displayWidth;
-        H = frame.displayHeight;
-        outCanvas.width = screenCanvas.width = W;
-        outCanvas.height = screenCanvas.height = H;
-      }
-      screenCtx.drawImage(frame, 0, 0, W, H);
-      frame.close();
-      hasScreen = true;
-    }
-  })().catch(() => {});
-
-  // A cada quadro da câmera: recorta a pessoa e monta por cima da tela.
-  // (Usa o ritmo da câmera, então funciona mesmo com a guia do Telão em segundo plano.)
-  const camReader = new MediaStreamTrackProcessor({ track: camTrack }).readable.getReader();
-  (async () => {
-    while (running) {
-      const { value: frame, done } = await camReader.read();
+      const { value: frame, done } = await reader.read();
       if (done) break;
       const timestamp = frame.timestamp;
       try {
+        packedCtx.drawImage(frame, 0, 0, HW, HH);
         segCtx.drawImage(frame, 0, 0, SW, SH);
         frame.close();
 
         lastTs = Math.max(lastTs + 1, performance.now());
-        const result = segmenter.segmentForVideo(segCanvas, lastTs);
+        const result = segmenter.segmentForVideo(seg, lastTs);
         const mask = result.confidenceMasks[0].getAsFloat32Array();
-        const img = segCtx.getImageData(0, 0, SW, SH);
-        const px = img.data;
+        const px = maskImg.data;
         for (let i = 0; i < mask.length; i++) {
-          // Borda suave entre a pessoa e o fundo.
-          const a = (mask[i] - 0.35) / 0.3;
-          px[i * 4 + 3] = a <= 0 ? 0 : a >= 1 ? 255 : a * 255;
+          const v = mask[i] * 255;
+          px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v;
+          px[i * 4 + 3] = 255;
         }
         result.close();
-        personCtx.putImageData(img, 0, 0);
+        maskCtx.putImageData(maskImg, 0, 0);
+        packedCtx.drawImage(maskCanvas, HW, 0, HW, HH);
 
-        if (!hasScreen || !running) continue;
-        outCtx.drawImage(screenCanvas, 0, 0);
-        const ph = Math.round(H * 0.42);
-        const pw = Math.round((ph * SW) / SH);
-        outCtx.drawImage(person, Math.round(W * 0.015), H - ph, pw, ph);
-        await writer.write(new VideoFrame(outCanvas, { timestamp }));
+        if (!running) break;
+        await writer.write(new VideoFrame(packed, { timestamp }));
       } catch (err) {
         try {
           frame.close();
@@ -533,18 +580,205 @@ async function startCutout(screen, cam) {
   })().catch(() => {});
 
   return {
-    screen,
     cam,
     track: generator,
     stop() {
       running = false;
-      screenReader.cancel().catch(() => {});
-      camReader.cancel().catch(() => {});
-      screenTrack.stop();
+      reader.cancel().catch(() => {});
       camTrack.stop();
       generator.stop();
     },
   };
+}
+
+// ---------- Pessoas recortadas em cima das telas ----------
+
+function renderFaces() {
+  // Telas visíveis: a minha (prévia) e as de quem eu assisto.
+  const layers = new Map();
+  const mine = localTiles.get('screen');
+  if (mine && myId) layers.set(myId, mine.faces);
+  for (const [id, entry] of receiving) {
+    const tile = entry.tiles.get('screen');
+    if (tile) layers.set(id, tile.faces);
+  }
+
+  const wanted = new Map();
+  for (const [owner, stream] of faceStreams) {
+    const place = owner === myId ? myFace : peers.get(owner)?.face;
+    const layer = place && layers.get(place.target);
+    if (layer) wanted.set(owner, { layer, place, stream });
+  }
+
+  for (const [owner, ov] of faceOverlays) {
+    const w = wanted.get(owner);
+    if (!w || w.layer !== ov.layer || w.stream !== ov.stream) {
+      ov.destroy();
+      faceOverlays.delete(owner);
+    }
+  }
+  for (const [owner, w] of wanted) {
+    let ov = faceOverlays.get(owner);
+    if (!ov) {
+      ov = createFaceOverlay(owner, w.stream, w.layer);
+      faceOverlays.set(owner, ov);
+    }
+    if (!ov.dragging) ov.place(w.place);
+  }
+}
+
+const VERT = `attribute vec2 p; varying vec2 uv;
+void main() { uv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5); gl_Position = vec4(p, 0.0, 1.0); }`;
+const FRAG = `precision mediump float; uniform sampler2D t; varying vec2 uv;
+void main() {
+  vec3 c = texture2D(t, vec2(uv.x * 0.5, uv.y)).rgb;
+  float m = texture2D(t, vec2(0.5 + uv.x * 0.5, uv.y)).r;
+  float a = smoothstep(0.35, 0.65, m);
+  gl_FragColor = vec4(c * a, a);
+}`;
+
+function createFaceOverlay(owner, stream, layer) {
+  const el = document.createElement('div');
+  el.className = 'face';
+  el.dataset.owner = owner;
+  const canvas = document.createElement('canvas');
+  const label = document.createElement('span');
+  label.className = 'face-name';
+  label.textContent = owner === myId ? 'Você' : peers.get(owner)?.name || '';
+  const handle = document.createElement('div');
+  handle.className = 'face-resize';
+  handle.title = 'Arraste pra mudar o tamanho';
+  const video = document.createElement('video');
+  video.className = 'face-src';
+  video.muted = true;
+  video.playsInline = true;
+  video.autoplay = true;
+  video.srcObject = stream;
+  el.append(canvas, label, handle, video);
+  layer.append(el);
+  video.play().catch(() => {});
+
+  // Junta imagem + máscara (WebGL) e desenha só a pessoa.
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: true });
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    gl.attachShader(prog, sh);
+  }
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  let alive = true;
+  const draw = () => {
+    if (!alive) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      const w = Math.floor(video.videoWidth / 2);
+      const h = video.videoHeight;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        el.style.setProperty('--far', (w / h).toFixed(4));
+        gl.viewport(0, 0, w, h);
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+
+  const ov = {
+    layer,
+    stream,
+    dragging: false,
+    pos: { x: 0, y: 0, h: 0.4 },
+    place(p) {
+      ov.pos = { x: p.x, y: p.y, h: p.h };
+      el.style.setProperty('--x', p.x);
+      el.style.setProperty('--y', p.y);
+      el.style.setProperty('--h', p.h);
+    },
+    destroy() {
+      alive = false;
+      video.srcObject = null;
+      el.remove();
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
+  };
+
+  // Arrastar pra mover; cantinho laranja ou rodinha do mouse pra mudar o tamanho.
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    const resizing = e.target === handle;
+    const rect = layer.getBoundingClientRect();
+    const start = { ...ov.pos };
+    const sx = e.clientX;
+    const sy = e.clientY;
+    ov.dragging = true;
+    el.classList.add('dragging');
+    const move = (ev) => {
+      const dx = (ev.clientX - sx) / rect.width;
+      const dy = (ev.clientY - sy) / rect.height;
+      const p = resizing
+        ? { ...start, h: clamp(start.h + dy, 0.08, 1.2) }
+        : { ...start, x: clamp(start.x + dx, -0.5, 0.95), y: clamp(start.y + dy, -0.5, 0.95) };
+      ov.place(p);
+      moveFace(owner, p, false);
+    };
+    const up = () => {
+      ov.dragging = false;
+      el.classList.remove('dragging');
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      moveFace(owner, ov.pos, true);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  });
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const p = { ...ov.pos, h: clamp(ov.pos.h * Math.exp(-e.deltaY * 0.0015), 0.08, 1.2) };
+      ov.place(p);
+      moveFace(owner, p, true);
+    },
+    { passive: false },
+  );
+
+  return ov;
+}
+
+// Guarda a nova posição e avisa a sala (no máximo ~20 vezes por segundo).
+const moveTimers = new Map();
+function moveFace(owner, p, now) {
+  const place = owner === myId ? myFace : peers.get(owner)?.face;
+  if (!place) return;
+  Object.assign(place, { x: p.x, y: p.y, h: p.h });
+  if (owner === myId) stateSent = JSON.stringify({ live: isLive(), screen: !!screenStream, face: myFace });
+  const flush = () => {
+    moveTimers.delete(owner);
+    send({ type: 'face', owner, x: place.x, y: place.y, h: place.h });
+  };
+  clearTimeout(moveTimers.get(owner));
+  if (now) flush();
+  else moveTimers.set(owner, setTimeout(flush, 50));
 }
 
 // ---------- Enviar pros amigos ----------
@@ -577,16 +811,17 @@ async function startSending(viewerId) {
 async function applyBitrate(pc) {
   for (const sender of pc.getSenders()) {
     if (sender.track?.kind !== 'video') continue;
-    const isCam = !!out.cam?.getTracks().includes(sender.track);
+    const kind = Object.keys(out).find((k) => out[k]?.getTracks().includes(sender.track));
     try {
       const p = sender.getParameters();
       if (!p.encodings?.length) p.encodings = [{}];
-      if (isCam) {
-        p.encodings[0].maxBitrate = CAM_BITRATE;
-        p.degradationPreference = 'balanced';
-      } else {
+      if (kind === 'screen') {
         p.encodings[0].maxBitrate = screenStream?.preset?.bitrate || PRESETS.normal.bitrate;
         p.degradationPreference = screenStream?.isTab ? 'maintain-resolution' : 'balanced';
+      } else {
+        p.encodings[0].maxBitrate = kind === 'face' ? FACE_BITRATE : CAM_BITRATE;
+        // A câmera recortada fica pequena na tela, mas pode ser aumentada: melhor manter a nitidez.
+        p.degradationPreference = kind === 'face' ? 'maintain-resolution' : 'balanced';
       }
       await sender.setParameters(p);
     } catch (err) {
@@ -611,7 +846,7 @@ function renderLocalTiles() {
       tile.close.onclick = kind === 'cam' ? stopCam : stopScreen;
       localTiles.set(kind, tile);
     }
-    tile.video.srcObject = stream;
+    if (tile.video.srcObject !== stream) tile.video.srcObject = stream;
   }
   const grid = $('#grid');
   const cam = localTiles.get('cam');
@@ -646,7 +881,9 @@ function watch(id) {
   if (!receiving.has(id)) {
     const entry = { pc: null, tiles: new Map() };
     receiving.set(id, entry);
-    ensureRemoteTile(id, entry, 'screen').status.textContent = 'Conectando…';
+    // Só abre janela de cara se a pessoa estiver mandando a tela ou a câmera em quadrado.
+    const p = peers.get(id);
+    if (!p || p.screen || !p.face) ensureRemoteTile(id, entry, 'screen').status.textContent = 'Conectando…';
   }
   signal(id, { t: 'watch' });
   renderPeople();
@@ -673,10 +910,13 @@ function ensureRemoteTile(id, entry, kind) {
 
 function stopWatching(id) {
   const entry = receiving.get(id);
-  if (!entry) return;
-  entry.pc?.close();
-  for (const tile of entry.tiles.values()) tile.el.remove();
-  receiving.delete(id);
+  faceStreams.delete(id);
+  if (entry) {
+    entry.pc?.close();
+    for (const tile of entry.tiles.values()) tile.el.remove();
+    receiving.delete(id);
+  }
+  renderFaces();
   updateEmpty();
 }
 
@@ -689,7 +929,8 @@ async function receiveOffer(from, sdp, streams) {
   }
   entry.pc?.close();
 
-  // Mostra uma janela pra cada coisa que a pessoa está mandando (tela, câmera).
+  // Uma janela pra tela e outra pra câmera em quadrado. A câmera recortada não tem
+  // janela: ela é desenhada em cima da tela de alguém.
   const kinds = new Set(streams ? Object.values(streams) : ['screen']);
   for (const [kind, tile] of entry.tiles) {
     if (!kinds.has(kind)) {
@@ -697,7 +938,8 @@ async function receiveOffer(from, sdp, streams) {
       entry.tiles.delete(kind);
     }
   }
-  for (const kind of kinds) ensureRemoteTile(from, entry, kind);
+  for (const kind of kinds) if (kind !== 'face') ensureRemoteTile(from, entry, kind);
+  if (!kinds.has('face')) faceStreams.delete(from);
   updateEmpty();
 
   const pc = new RTCPeerConnection({ iceServers });
@@ -707,9 +949,15 @@ async function receiveOffer(from, sdp, streams) {
   pc.ontrack = (e) => {
     const stream = e.streams[0];
     if (!stream) return;
-    const tile = ensureRemoteTile(from, entry, streams?.[stream.id] || 'screen');
-    if (tile.video.srcObject !== stream) tile.video.srcObject = stream;
-    playWithSound(tile);
+    const kind = streams?.[stream.id] || 'screen';
+    if (kind === 'face') {
+      faceStreams.set(from, stream);
+    } else {
+      const tile = ensureRemoteTile(from, entry, kind);
+      if (tile.video.srcObject !== stream) tile.video.srcObject = stream;
+      playWithSound(tile);
+    }
+    renderFaces();
   };
   pc.onconnectionstatechange = () => {
     if (entry.pc !== pc) return;
@@ -724,6 +972,7 @@ async function receiveOffer(from, sdp, streams) {
   await pc.setRemoteDescription(sdp);
   await pc.setLocalDescription(await pc.createAnswer());
   signal(from, { t: 'answer', sdp: pc.localDescription });
+  renderFaces();
 }
 
 function playWithSound(tile) {
@@ -745,6 +994,7 @@ function makeTile(name, mine, kind) {
     kind,
     box: el.querySelector('.tile-video'),
     video: el.querySelector('video'),
+    faces: el.querySelector('.faces'),
     status: el.querySelector('.overlay-status'),
     name: el.querySelector('.tile-name'),
     info: el.querySelector('.tile-info'),
@@ -776,9 +1026,11 @@ function makeTile(name, mine, kind) {
     tile.video.volume = Number(tile.volume.value);
     if (tile.video.volume > 0 && tile.video.muted && !mine) tile.unmute.click();
   };
+  // Tela cheia leva junto as pessoas recortadas.
   const fullscreen = () => {
     if (document.fullscreenElement) document.exitFullscreen();
-    else (tile.video.requestFullscreen || tile.video.webkitEnterFullscreen)?.call(tile.video);
+    else if (tile.box.requestFullscreen) tile.box.requestFullscreen();
+    else tile.video.webkitEnterFullscreen?.();
   };
   tile.fs.onclick = fullscreen;
   tile.video.ondblclick = fullscreen;

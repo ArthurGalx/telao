@@ -70,10 +70,23 @@ const server = http.createServer((req, res) => {
 // ---- Salas ----
 const rooms = new Map(); // nome da sala -> Map(id -> pessoa)
 
-const info = (p) => ({ id: p.id, name: p.name, live: p.live });
+const info = (p) => ({ id: p.id, name: p.name, live: p.live, screen: p.screen, face: p.face });
 const send = (ws, msg) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(msg));
 function broadcast(peers, msg, exceptId) {
   for (const p of peers.values()) if (p.id !== exceptId) send(p.ws, msg);
+}
+const num = (v, lo, hi) => {
+  v = Number(v);
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null;
+};
+// Onde a câmera recortada de alguém aparece: em qual tela, posição e tamanho (0 a 1).
+function cleanFace(f) {
+  if (!f || typeof f !== 'object' || !f.target) return null;
+  const x = num(f.x, -1, 1);
+  const y = num(f.y, -1, 1);
+  const h = num(f.h, 0.05, 1.5);
+  if (x === null || y === null || h === null) return null;
+  return { target: String(f.target).slice(0, 16), x, y, h };
 }
 const cleanRoom = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
 
@@ -103,7 +116,7 @@ wss.on('connection', (ws) => {
         return ws.close();
       }
       const name = String(msg.name || '').trim().slice(0, 24) || 'Anônimo';
-      me = { id: crypto.randomUUID().slice(0, 8), name, room, live: false, ws };
+      me = { id: crypto.randomUUID().slice(0, 8), name, room, live: false, screen: false, face: null, ws };
       send(ws, { type: 'welcome', id: me.id, peers: [...peers.values()].map(info) });
       broadcast(peers, { type: 'peer-joined', peer: info(me) });
       peers.set(me.id, me);
@@ -112,9 +125,19 @@ wss.on('connection', (ws) => {
 
     const peers = rooms.get(me.room);
     if (!peers) return;
-    if (msg.type === 'live') {
+    if (msg.type === 'state') {
       me.live = !!msg.live;
+      me.screen = !!msg.screen;
+      me.face = cleanFace(msg.face);
       broadcast(peers, { type: 'peer-updated', peer: info(me) }, me.id);
+    } else if (msg.type === 'face') {
+      // Qualquer um da sala pode mover ou redimensionar a câmera recortada de alguém.
+      const owner = peers.get(String(msg.owner));
+      if (!owner?.face) return;
+      const face = cleanFace({ ...owner.face, x: msg.x, y: msg.y, h: msg.h });
+      if (!face) return;
+      owner.face = face;
+      broadcast(peers, { type: 'peer-updated', peer: info(owner) }, me.id);
     } else if (msg.type === 'signal') {
       const target = peers.get(String(msg.to));
       if (target) send(target.ws, { type: 'signal', from: me.id, data: msg.data });

@@ -173,7 +173,60 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
   flex-direction: column;
 }
 .tile.cam { flex: 0 1 340px; }
-.tile-video { position: relative; background: #08090c; aspect-ratio: var(--ar); }
+.tile-video { position: relative; background: #08090c; aspect-ratio: var(--ar); container-type: size; }
+.tile-video:fullscreen { aspect-ratio: auto; width: 100vw; height: 100vh; background: #000; }
+
+/* Câmeras recortadas por cima da tela: a camada acompanha exatamente a área do vídeo. */
+.faces {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(100cqw, calc(100cqh * var(--ar)));
+  height: min(100cqh, calc(100cqw / var(--ar)));
+  overflow: hidden;
+  pointer-events: none;
+}
+.face {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  top: calc(var(--y) * 100%);
+  height: calc(var(--h) * 100%);
+  aspect-ratio: var(--far, 1.3333);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.face.dragging { cursor: grabbing; }
+.face canvas { width: 100%; height: 100%; display: block; }
+.face:hover, .face.dragging { outline: 1px dashed rgba(255, 255, 255, .55); }
+.face-name {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  transform: translateX(-50%);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, .6);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.face-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px 0 0 0;
+  background: var(--accent);
+  cursor: nwse-resize;
+  opacity: 0;
+}
+.face:hover .face-name, .face:hover .face-resize, .face.dragging .face-name { opacity: 1; }
+.face-src { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 .tile video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .overlay-status {
   position: absolute;

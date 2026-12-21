@@ -14,9 +14,10 @@ O servidor só serve pra conectar as pessoas, então ele é leve e barato.
    - **Guia do Chrome**: pra vídeo ou site. Deixe marcado **"Compartilhar áudio da guia"**.
    - **Tela inteira** ou **janela**: pra jogo. Vai sem som (veja abaixo).
 4. Quem está na sala começa a assistir sozinho. Mais de uma pessoa pode transmitir ao mesmo tempo.
-5. Quer mostrar a cara? Clique em **Ligar câmera** e escolha ao lado:
-   - **Câmera recortada na tela**: tira o fundo e coloca você no canto de baixo da transmissão, tipo streamer. Só no Chrome ou Edge.
-   - **Câmera em quadrado separado**: a câmera aparece numa janela própria, ao lado da tela.
+5. Quer mostrar a cara? Clique em **Ligar câmera** e escolha ao lado onde ela aparece:
+   - **Câmera recortada na tela de alguém**: tira o fundo e coloca você em cima da tela de quem está transmitindo, tipo streamer. Várias pessoas podem aparecer na mesma tela. Pra recortar a sua câmera precisa de Chrome ou Edge.
+   - **Câmera em quadrado separado**: a câmera aparece numa janela própria.
+6. Qualquer um pode **arrastar** as pessoas recortadas pela tela e **mudar o tamanho** (rodinha do mouse ou o cantinho laranja). Todo mundo vê a mesma posição.
 
 ### Dicas
 
